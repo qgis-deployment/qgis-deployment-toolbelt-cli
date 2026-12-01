@@ -50,7 +50,7 @@ dependencies = [
     "pywin32==312 ; sys_platform == 'win32'",
     "pyyaml>=6.0.3,<7",
     "requests>=2.34.2,<3",
-    "send2trash[nativeLib]>=2.1.0,<2.2.0",
+    "send2trash[nativeLib]>=2.1.0,<2.3.0",
     "truststore>=0.10.5,<1",
 ]
 
