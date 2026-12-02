@@ -16,11 +16,19 @@
 # ##################################
 # Standard library
 import unittest
+from os import environ
 from os.path import expanduser, expandvars
 from pathlib import Path
 from sys import platform as opersys
+from unittest.mock import patch
 
 # package
+from qgis_deployment_toolbelt.exceptions import (
+    JobOptionBadNameError,
+    JobOptionBadValueError,
+    JobOptionBadValueTypeError,
+    JobOptionMissingError,
+)
 from qgis_deployment_toolbelt.jobs.job_environment_variables import (
     JobEnvironmentVariables,
 )
@@ -52,6 +60,107 @@ class TestJobEnvironmentVariables(unittest.TestCase):
     def tearDown(self):
         """Executed after each test."""
         pass
+
+    # -- OPTIONS -------------------------------------------------------
+    def test_options_defaults(self):
+        """Only the name and the value are set: the documented defaults apply."""
+        job = JobEnvironmentVariables([{"name": "QDT_TEST", "value": "v"}])
+        env_var = job.options[0]
+        self.assertEqual(env_var.action, "add")
+        self.assertEqual(env_var.scope, "user")
+        self.assertEqual(env_var.value_type, "str")
+        self.assertFalse(env_var.qgis_ini_use)
+
+    def test_options_set(self):
+        """Valid options are kept as set, one item per variable."""
+        job = JobEnvironmentVariables(
+            [
+                {
+                    "action": "add",
+                    "name": "QDT_TEST_PATH",
+                    "scope": "system",
+                    "value": "~/qgis",
+                    "value_type": "path",
+                    "qgis_ini_use": True,
+                },
+                # no value needed to remove a variable
+                {"action": "remove", "name": "QDT_TEST_OLD"},
+            ]
+        )
+        self.assertEqual(len(job.options), 2)
+        self.assertEqual(job.options[0].scope, "system")
+        self.assertEqual(job.options[0].value_type, "path")
+        self.assertTrue(job.options[0].qgis_ini_use)
+        self.assertEqual(job.options[1].action, "remove")
+        self.assertIsNone(job.options[1].value)
+
+    def test_options_value_types(self):
+        """The value can be a bool, an int, a str or a list."""
+        for value in (True, 1, "v", ["a", "b"]):
+            with self.subTest(value=value):
+                job = JobEnvironmentVariables([{"name": "QDT_TEST", "value": value}])
+                self.assertEqual(job.options[0].value, value)
+
+    def test_options_invalid(self):
+        """Invalid options raise the matching QDT errors."""
+        cases = (
+            # the with key is a list of variables
+            (None, TypeError),
+            ({}, TypeError),
+            ({"name": "QDT_TEST", "value": "v"}, TypeError),
+            ([{"value": "v"}], JobOptionMissingError),
+            ([{"name": "", "value": "v"}], JobOptionBadValueError),
+            # a value is required to add a variable
+            ([{"name": "QDT_TEST"}], JobOptionMissingError),
+            (
+                [{"name": "QDT_TEST", "action": "add", "value": None}],
+                JobOptionMissingError,
+            ),
+            ([{"name": "QDT_TEST", "value": 1.5}], JobOptionBadValueTypeError),
+            ([{"name": "QDT_TEST", "value": {"a": 1}}], JobOptionBadValueTypeError),
+            (
+                [{"name": "QDT_TEST", "value": "v", "action": "set"}],
+                JobOptionBadValueError,
+            ),
+            (
+                [{"name": "QDT_TEST", "value": "v", "scope": "all"}],
+                JobOptionBadValueError,
+            ),
+            (
+                [{"name": "QDT_TEST", "value": "v", "value_type": "int"}],
+                JobOptionBadValueError,
+            ),
+            (
+                [{"name": "QDT_TEST", "value": "v", "qgis_ini_use": "true"}],
+                JobOptionBadValueTypeError,
+            ),
+            ([{"name": "QDT_TEST", "value": "v", "unknown": 1}], JobOptionBadNameError),
+            # one invalid variable invalidates the whole list
+            (
+                [{"name": "QDT_TEST", "value": "v"}, {"name": "QDT_TEST_2"}],
+                JobOptionMissingError,
+            ),
+        )
+        for raw_options, expected_error in cases:
+            with self.subTest(options=raw_options), self.assertRaises(expected_error):
+                JobEnvironmentVariables(raw_options)
+
+    def test_run_applies_default_action_and_scope(self):
+        """Without action nor scope, the variable is added at user level."""
+        module = "qgis_deployment_toolbelt.jobs.job_environment_variables"
+        job = JobEnvironmentVariables([{"name": "QDT_TEST_DEFAULTS", "value": "v"}])
+        self.addCleanup(environ.pop, "QDT_TEST_DEFAULTS", None)
+        with (
+            patch(f"{module}.opersys", "linux"),
+            patch(f"{module}.set_environment_variable") as mock_set,
+            patch(f"{module}.refresh_environment"),
+        ):
+            job.run()
+
+        mock_set.assert_called_once_with(
+            envvar_name="QDT_TEST_DEFAULTS", envvar_value="v", scope="user"
+        )
+        self.assertEqual(environ["QDT_TEST_DEFAULTS"], "v")
 
     # -- TESTS ---------------------------------------------------------
     @unittest.skipIf(opersys == "darwin", f"Not supported operating system: {opersys}.")

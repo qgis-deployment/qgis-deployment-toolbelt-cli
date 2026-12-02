@@ -44,12 +44,14 @@ Tell the job what to do with the environment variable:
 
 Possible_values:
 
-- `add`: add environment variable
+- `add`: add environment variable. Default value.
 - `remove`: remove environment variable
 
 ### name
 
 Name of the environment variable.
+
+**Required**.
 
 ### scope
 
@@ -63,6 +65,8 @@ Possible_values:
 ### value
 
 Value to set to the environment variable.
+
+**Required** when `action` is `add`.
 
 ### value_type
 
@@ -82,7 +86,7 @@ Indicate that environnement variable will be used in QGIS .ini file.
 Possible_values:
 
 - `True`
-- `False`
+- `False`: default value.
 
 When a path value in a QGIS .ini file contains a user environment variable (e.g., `%USERPROFILE%`) on Windows, the variable may not be expanded correctly.
 The expanded environment variable will use backslash for path definition which is not supported by QGIS when reading .ini files. When using backslashes in .ini files, it must be doubled.

@@ -16,9 +16,15 @@ import os
 from os.path import expanduser, expandvars
 from pathlib import Path
 from sys import platform as opersys
+from typing import Literal
+
+# 3rd party
+from pydantic import Field
 
 # package
+from qgis_deployment_toolbelt.exceptions import JobOptionMissingError
 from qgis_deployment_toolbelt.jobs.generic_job import GenericJob
+from qgis_deployment_toolbelt.jobs.options import JobOptions
 from qgis_deployment_toolbelt.utils.check_path import (
     check_path_exists,
     check_var_can_be_path,
@@ -44,66 +50,57 @@ logger = logging.getLogger(__name__)
 # ##################################
 
 
-class JobEnvironmentVariables(GenericJob):
-    """
-    Class to manage the environment variables of QGIS installation.
-    """
+class EnvironmentVariableOptions(JobOptions):
+    """Options of one environment variable managed by the manage-env-vars job: the
+    ``with`` key of the job is a list of them."""
 
+    #: what to do with the environment variable
+    action: Literal["add", "remove"] = "add"
+    #: name of the environment variable
+    name: str = Field(min_length=1)
+    #: level of the environment variable
+    scope: Literal["system", "user"] = "user"
+    #: value to set. Required to add the variable, ignored to remove it.
+    value: bool | int | str | list | None = None
+    #: type of the value, to prepare it (path expansion, URL check...)
+    value_type: Literal["bool", "path", "str", "url"] = "str"
+    #: for a path, replace backslashs by slashs to use it in a QGIS .ini file
+    qgis_ini_use: bool = False
+
+
+class JobEnvironmentVariables(GenericJob):
+    """Class to manage the environment variables of QGIS installation."""
+
+    # inherited
     ID: str = "manage-env-vars"
-    OPTIONS_SCHEMA: dict = {
-        "action": {
-            "type": str,
-            "required": False,
-            "default": "add",
-            "possible_values": ("add", "remove"),
-            "condition": "in",
-        },
-        "name": {
-            "type": str,
-            "required": True,
-            "default": None,
-            "possible_values": None,
-            "condition": None,
-        },
-        "scope": {
-            "type": str,
-            "required": False,
-            "default": "user",
-            "possible_values": ("system", "user"),
-            "condition": "in",
-        },
-        "value": {
-            "type": (bool, int, str, list),
-            "required": False,
-            "default": None,
-            "possible_values": None,
-            "condition": None,
-        },
-        "value_type": {
-            "type": str,
-            "required": False,
-            "default": "str",
-            "possible_values": ("bool", "path", "str", "url"),
-            "condition": "in",
-        },
-        "qgis_ini_use": {
-            "type": bool,
-            "required": False,
-            "default": False,
-            "possible_values": (True, False),
-            "condition": "in",
-        },
-    }
+
+    # custom
+    OPTIONS = EnvironmentVariableOptions
 
     def __init__(self, options: list[dict]) -> None:
         """Instantiate the class.
-        Args:
-            options (List[dict]): list of dictionary with environment variables to set
-            or remove.
-        """
 
+        Args:
+            options (list[dict]): list set in the ``with`` key of the scenario step,
+                one item per environment variable to set or remove, see
+                EnvironmentVariableOptions
+
+        Raises:
+            TypeError: if options is not a list
+            JobOptionMissingError: if a variable to add has no value
+        """
         super().__init__()
-        self.options: list[dict] = [self.validate_options(opt) for opt in options]
+        if not isinstance(options, list):
+            raise TypeError(
+                f"Options of job {self.ID} must be a list, not {type(options)}."
+            )
+
+        self.options: list[EnvironmentVariableOptions] = [
+            EnvironmentVariableOptions.from_dict(opt, job_id=self.ID) for opt in options
+        ]
+        for env_var in self.options:
+            if env_var.action == "add" and env_var.value is None:
+                raise JobOptionMissingError(job_id=self.ID, missing_option_name="value")
 
     def run(self) -> None:
         """Apply environment variables from dictionary to the system."""
@@ -113,39 +110,35 @@ class JobEnvironmentVariables(GenericJob):
             return
 
         for env_var in self.options:
-            if env_var.get("action") == "add":
+            if env_var.action == "add":
                 try:
-                    envvar_name = env_var.get("name", None)
+                    envvar_name = env_var.name
                     envvar_value = self.prepare_value(
-                        value=env_var.get("value", None),
-                        value_type=env_var.get("value_type", None),
-                        qgis_ini_use=env_var.get("qgis_ini_use", False),
+                        value=env_var.value,
+                        value_type=env_var.value_type,
+                        qgis_ini_use=env_var.qgis_ini_use,
                     )
                     set_environment_variable(
                         envvar_name=envvar_name,
                         envvar_value=envvar_value,
-                        scope=env_var.get("scope", None),
+                        scope=env_var.scope,
                     )
                     # Add to local environnement to be used in other QDT jobs
                     os.environ[envvar_name] = envvar_value
                 except NameError:
-                    logger.debug(
-                        f"Variable name '{env_var.get('name')}' is not defined"
-                    )
-            elif env_var.get("action") == "remove":
+                    logger.debug(f"Variable name '{env_var.name}' is not defined")
+            elif env_var.action == "remove":
                 try:
-                    envvar_name = env_var.get("name", None)
+                    envvar_name = env_var.name
                     delete_environment_variable(
                         envvar_name=envvar_name,
-                        scope=env_var.get("scope", None),
+                        scope=env_var.scope,
                     )
                     # Remove from local environnement so it won't be used in other QDT jobs
                     if envvar_name in os.environ:
                         del os.environ[envvar_name]
                 except NameError:
-                    logger.debug(
-                        f"Variable name '{env_var.get('name')}' is not defined"
-                    )
+                    logger.debug(f"Variable name '{env_var.name}' is not defined")
 
         # refresh environment to update variables
         refresh_environment()
