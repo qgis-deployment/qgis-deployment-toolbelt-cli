@@ -22,8 +22,14 @@ from unittest.mock import patch
 
 # package
 from qgis_deployment_toolbelt.constants import (
+    DEFAULT_CLEANUP_SCOPES,
     ENV_VAR_QGIS_VERSION,
     MANAGED_PLUGINS_MANIFEST_FILENAME,
+)
+from qgis_deployment_toolbelt.exceptions import (
+    JobOptionBadNameError,
+    JobOptionBadValueError,
+    JobOptionBadValueTypeError,
 )
 from qgis_deployment_toolbelt.jobs.job_cleanup_manager import JobCleanupManager
 from qgis_deployment_toolbelt.profiles.qdt_profile import QdtProfile
@@ -63,6 +69,73 @@ class TestJobCleanupManager(unittest.TestCase):
         )
         return profile_folder
 
+    # -- OPTIONS -------------------------------------------------------
+    def test_options_defaults(self):
+        """Without options (empty or no 'with' key), the defaults apply."""
+        for raw_options in ({}, None):
+            with self.subTest(options=raw_options):
+                job = JobCleanupManager(options=raw_options)
+                # None: resolved from QDT_DELETION_POLICY when removing
+                self.assertIsNone(job.options.deletion_policy)
+                self.assertFalse(job.options.dry_run)
+                self.assertEqual(job.options.scopes, DEFAULT_CLEANUP_SCOPES)
+
+    def test_options_set(self):
+        """Valid options are kept as set."""
+        job = JobCleanupManager(
+            options={
+                "deletion_policy": "force_delete",
+                "dry_run": True,
+                "scopes": ["profiles_deprecated", "shortcuts_orphans_mark"],
+            }
+        )
+        self.assertEqual(job.options.deletion_policy, "force_delete")
+        self.assertTrue(job.options.dry_run)
+        self.assertEqual(
+            job.options.scopes, ["profiles_deprecated", "shortcuts_orphans_mark"]
+        )
+
+    def test_options_invalid(self):
+        """Invalid options raise the matching QDT errors."""
+        cases = (
+            ({"unknown": True}, JobOptionBadNameError),
+            ({"deletion_policy": "bad"}, JobOptionBadValueError),
+            ({"dry_run": "true"}, JobOptionBadValueTypeError),
+            ({"dry_run": 1}, JobOptionBadValueTypeError),
+            ({"scopes": "plugins_cache"}, JobOptionBadValueTypeError),
+            ({"scopes": ["plugins_cache", "bad"]}, JobOptionBadValueError),
+        )
+        for raw_options, expected_error in cases:
+            with self.subTest(options=raw_options), self.assertRaises(expected_error):
+                JobCleanupManager(options=raw_options)
+
+    def test_options_default_scopes_not_shared(self):
+        """The default scopes are a copy: the constant can't be altered via a job."""
+        job = JobCleanupManager(options={})
+        self.assertIsNot(job.options.scopes, DEFAULT_CLEANUP_SCOPES)
+
+    def test_deletion_policy_passed_to_removal(self):
+        """The deletion policy option is applied when removing, unless dry-run."""
+        target = "qgis_deployment_toolbelt.jobs.job_cleanup_manager.move_files_to_trash_or_delete"
+        for policy in (None, "trash_only"):
+            with (
+                self.subTest(policy=policy),
+                patch(target, return_value=[]) as mock_remove,
+            ):
+                job = JobCleanupManager(options={"deletion_policy": policy})
+                job.report.removed.append(Path("stale.zip"))
+                job._remove_paths()
+                mock_remove.assert_called_once_with(
+                    files_to_trash=[Path("stale.zip")], policy=policy
+                )
+
+        with patch(target) as mock_remove:
+            job = JobCleanupManager(options={"dry_run": True})
+            job.report.removed.append(Path("stale.zip"))
+            job._remove_paths()
+            mock_remove.assert_not_called()
+
+    # -- TESTS ---------------------------------------------------------
     def test_run_dispatches_scopes(self):
         """Run must dispatch cleanup methods according to requested scopes."""
         with patch.object(JobCleanupManager, "cleanup_plugins_cache") as mock_cache:
