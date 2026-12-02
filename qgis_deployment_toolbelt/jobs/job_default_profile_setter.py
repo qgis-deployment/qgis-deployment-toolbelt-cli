@@ -13,9 +13,15 @@ Author: Nicolas Godet (https://github.com/nicogodet)
 
 # Standard library
 import logging
+from typing import Any, Literal
+
+# 3rd party
+from pydantic import field_validator
+from pydantic_core import PydanticCustomError
 
 # package
 from qgis_deployment_toolbelt.jobs.generic_job import GenericJob
+from qgis_deployment_toolbelt.jobs.options import JobOptions
 from qgis_deployment_toolbelt.utils.ini_parser_with_path import CustomConfigParser
 
 
@@ -32,38 +38,44 @@ logger = logging.getLogger(__name__)
 # ##################################
 
 
+class DefaultProfileSetterOptions(JobOptions):
+    """Options of the default-profile-setter job."""
+
+    #: name of the profile to set as default profile
+    profile: str
+    #: value forced for the profile selection policy (QGIS selectionPolicy):
+    #: 0: last closed profile, 1: default profile, 2: ask at startup.
+    #: None: the selection policy is left as is.
+    force_profile_selection_policy: Literal[0, 1, 2] | None = None
+
+    @field_validator("force_profile_selection_policy", mode="before")
+    @classmethod
+    def _int_only(cls, value: Any) -> Any:
+        """Reject values which are not integers: even in strict mode, pydantic
+        accepts booleans and floats equal to a literal (True as 1, 1.0 as 1)."""
+        if value is not None and type(value) is not int:
+            raise PydanticCustomError("int_type", "Input should be a valid integer")
+        return value
+
+
 class JobDefaultProfileSetter(GenericJob):
-    """
-    Job to set the default profile in profile.ini file.
-    """
+    """Job to set the default profile in profiles.ini file."""
 
+    # inherited
     ID: str = "default-profile-setter"
-    OPTIONS_SCHEMA: dict = {
-        "profile": {
-            "type": str,
-            "required": True,
-            "default": None,
-            "possible_values": None,
-            "condition": None,
-        },
-        "force_profile_selection_policy": {
-            "type": bool | int,
-            "required": False,
-            "default": None,
-            "possible_values": (None, 0, 1, 2, True, False),
-            "condition": None,
-        },
-    }
 
-    def __init__(self, options: dict) -> None:
+    # custom
+    OPTIONS = DefaultProfileSetterOptions
+
+    def __init__(self, options: dict | None) -> None:
         """Instantiate the class.
 
         Args:
-            options (List[dict]): list of dictionary with environment variables to set
-            or remove.
+            options (dict | None): options set in the ``with`` key of the scenario
+                step, see DefaultProfileSetterOptions
         """
         super().__init__()
-        self.options: dict = self.validate_options(options)
+        self.options = DefaultProfileSetterOptions.from_dict(options, job_id=self.ID)
 
     def run(self) -> None:
         """Execute job logic."""
@@ -76,22 +88,13 @@ class JobDefaultProfileSetter(GenericJob):
         # check if the provided profile name exists in the installed profiles
         qdt_profile = self.get_matching_profile_from_name(
             li_profiles=installed_profiles,
-            profile_name=self.options.get("profile"),
+            profile_name=self.options.profile,
         )
         if not qdt_profile:
             logger.error("No QGIS profile matching the provided profile name.")
             return
 
-        if isinstance(self.options.get("force_profile_selection_policy"), bool):
-            logger.warning(
-                "The option force_profile_selection_policy should be an integer (0, 1 or 2). "
-                "It will be converted to int."
-            )
-            self.options["force_profile_selection_policy"] = int(
-                self.options.get("force_profile_selection_policy")
-            )
-
-        selection_policy = self.options.get("force_profile_selection_policy")
+        selection_policy = self.options.force_profile_selection_policy
 
         ini_profiles_path = self.qgis_profiles_path / "profiles.ini"
 
@@ -103,14 +106,14 @@ class JobDefaultProfileSetter(GenericJob):
                 "It will be created but maybe it was not the expected behavior."
             )
             ini_profiles_path.touch(exist_ok=True)
-            data = f"[core]\ndefaultProfile={self.options.get('profile')}"
+            data = f"[core]\ndefaultProfile={self.options.profile}"
             if selection_policy is not None:
                 data += f"\nselectionPolicy={selection_policy}"
             ini_profiles_path.write_text(
                 data=data,
                 encoding="UTF8",
             )
-            logger.info(f"Default profile set to {self.options.get('profile')}")
+            logger.info(f"Default profile set to {self.options.profile}")
             logger.debug(f"Job {self.ID} ran successfully.")
             return
 
@@ -122,7 +125,7 @@ class JobDefaultProfileSetter(GenericJob):
         if not ini_profiles.has_section("core"):
             ini_profiles.add_section("core")
 
-        ini_profiles.set("core", "defaultProfile", self.options.get("profile"))
+        ini_profiles.set("core", "defaultProfile", self.options.profile)
         if selection_policy is not None:
             if (
                 ini_profiles.has_option("core", "selectionPolicy")
@@ -141,6 +144,6 @@ class JobDefaultProfileSetter(GenericJob):
 
         with ini_profiles_path.open("w", encoding="UTF8") as wf:
             ini_profiles.write(wf, space_around_delimiters=False)
-            logger.info(f"Default profile set to {self.options.get('profile')}")
+            logger.info(f"Default profile set to {self.options.profile}")
 
         logger.debug(f"Job {self.ID} ran successfully.")
