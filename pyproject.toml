@@ -87,7 +87,7 @@ test = [
     "Pillow>=12.1.1,<14",
     "pytest-cov>=4,<8",
     "pytest-httpserver>=1.1,<2",
-    "validators>=0.29.0,<0.36",
+    "validators>=0.29.0,<0.37",
 ]
 
 [project.scripts]
