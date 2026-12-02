@@ -24,12 +24,9 @@ Sample job configuration in your scenario file:
 
 Name of the profile to set as default profile.
 
-### force_profile_selection_policy
+**Required**.
 
-:::{caution}
-This option's behavior changed with version 0.40.0. Before it was just a boolean (see [old version of this page](https://github.com/qgis-deployment/qgis-deployment-toolbelt-cli/blob/b878f3c124350c6b29cf3b1f27943720fdf3dccd/docs/jobs/default_profile_setter.md?plain=1#L27-L30)).
-Make sure the new behavior is consistent with what you expect from this option.
-:::
+### force_profile_selection_policy
 
 Force the key `selectionPolicy` to the desired value in `profiles.ini`:
 
