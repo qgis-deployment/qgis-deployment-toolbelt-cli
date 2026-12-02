@@ -14,7 +14,6 @@ Author: Julien Moura (https://github.com/guts)
 import logging
 from os import getenv
 from pathlib import Path
-from typing import get_args
 
 # package
 from qgis_deployment_toolbelt.constants import (
@@ -25,6 +24,7 @@ from qgis_deployment_toolbelt.constants import (
     DeletionPolicy,
 )
 from qgis_deployment_toolbelt.jobs.generic_job import GenericJob
+from qgis_deployment_toolbelt.jobs.options import JobOptions
 from qgis_deployment_toolbelt.plugins.manifest import _read_qdt_managed_plugins_manifest
 from qgis_deployment_toolbelt.reports import CleanupReport
 from qgis_deployment_toolbelt.shortcuts.finder import list_qdt_shortcuts
@@ -47,42 +47,36 @@ logger = logging.getLogger(__name__)
 # ##################################
 
 
+class CleanupManagerOptions(JobOptions):
+    """Options of the cleanup-manager job."""
+
+    #: deletion policy tp apply
+    #: None = QDT_DELETION_POLICY environment variable
+    deletion_policy: DeletionPolicy | None = None
+    #: only log what would be removed, without deleting anything
+    dry_run: bool = False
+    #: kinds of stale resources to clean up
+    scopes: list[CleanupScopes] = DEFAULT_CLEANUP_SCOPES
+
+
 class JobCleanupManager(GenericJob):
     """Job to remove stale resources left over by previous QDT deployments."""
 
+    # inherited
     ID: str = "cleanup-manager"
 
-    OPTIONS_SCHEMA: dict = {
-        "deletion_policy": {
-            "type": str,
-            "required": False,
-            "default": None,
-            "possible_values": get_args(DeletionPolicy),
-            "condition": "in",
-        },
-        "dry_run": {
-            "type": bool,
-            "required": False,
-            "default": False,
-            "possible_values": None,
-            "condition": None,
-        },
-        "scopes": {
-            "type": list,
-            "required": False,
-            "default": DEFAULT_CLEANUP_SCOPES,
-            "possible_values": get_args(CleanupScopes),
-            "condition": "all_in",
-        },
-    }
+    # custom
+    OPTIONS = CleanupManagerOptions
 
-    def __init__(self, options: dict) -> None:
+    def __init__(self, options: dict | None) -> None:
         """Instantiate the class.
 
-        :param dict options:  job options.
+        Args:
+            options (dict | None): options set in the ``with`` key of the scenario
+                step, see CleanupManagerOptions
         """
         super().__init__()
-        self.options: dict = self.validate_options(options)
+        self.options = CleanupManagerOptions.from_dict(options, job_id=self.ID)
         # create report
         self.report = CleanupReport()
 
@@ -93,7 +87,7 @@ class JobCleanupManager(GenericJob):
             CleanupReport: summary of removed/failed resources
         """
         # options
-        scopes = self.options.get("scopes", ["plugins_cache"])
+        scopes = self.options.scopes
 
         if "plugins_cache" in scopes:
             logger.debug(
@@ -137,7 +131,7 @@ class JobCleanupManager(GenericJob):
         logger.info(
             f"Job {self.ID} ran successfully. "
             f"{len(self.report.removed)} resource(s) removed"
-            f"{' (dry-run, nothing actually deleted)' if self.options.get('dry_run', False) else ''}, "
+            f"{' (dry-run, nothing actually deleted)' if self.options.dry_run else ''}, "
             f"{len(self.report.failed)} failure(s)."
         )
         return self.report
@@ -404,7 +398,7 @@ class JobCleanupManager(GenericJob):
         """Remove files and folders listed in the ``self.report.removed``."""
 
         # in dry mode, just log what would be removed, without actually removing anything
-        if self.options.get("dry_run", False):
+        if self.options.dry_run:
             for path_to_be_removed in self.report.removed:
                 logger.info(f"[dry-run] Would remove: {path_to_be_removed}")
             return
@@ -413,5 +407,5 @@ class JobCleanupManager(GenericJob):
         logger.debug(f"Removing {len(self.report.removed)} path(s)")
         self.report.failed = move_files_to_trash_or_delete(
             files_to_trash=self.report.removed,
-            policy=self.options.get("deletion_policy"),
+            policy=self.options.deletion_policy,
         )
