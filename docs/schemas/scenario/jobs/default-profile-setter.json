@@ -18,5 +18,8 @@
                 2
             ]
         }
-    }
+    },
+    "required": [
+        "profile"
+    ]
 }

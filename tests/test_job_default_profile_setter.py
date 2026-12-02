@@ -20,6 +20,12 @@ import unittest
 from pathlib import Path
 
 # package
+from qgis_deployment_toolbelt.exceptions import (
+    JobOptionBadNameError,
+    JobOptionBadValueError,
+    JobOptionBadValueTypeError,
+    JobOptionMissingError,
+)
 from qgis_deployment_toolbelt.jobs.job_default_profile_setter import (
     JobDefaultProfileSetter,
 )
@@ -61,6 +67,72 @@ class TestJobDefaultProfileSetter(unittest.TestCase):
         """Executed after each test."""
         self.profiles_ini.unlink(missing_ok=True)
 
+    def _job_with_policy(self, policy: int) -> JobDefaultProfileSetter:
+        """Job forcing the selection policy, on the same profiles folder."""
+        job = JobDefaultProfileSetter(
+            options={
+                "profile": "qdt_test_profile_minimal",
+                "force_profile_selection_policy": policy,
+            }
+        )
+        job.qgis_profiles_path = self.default_profile_setter_job.qgis_profiles_path
+        return job
+
+    # -- OPTIONS -------------------------------------------------------
+    def test_options_defaults(self):
+        """Only the profile is required, the selection policy is left as is."""
+        job = JobDefaultProfileSetter(options={"profile": "conf_qgis_fr"})
+        self.assertEqual(job.options.profile, "conf_qgis_fr")
+        self.assertIsNone(job.options.force_profile_selection_policy)
+
+    def test_options_set(self):
+        """Valid options are kept as set."""
+        for policy in (0, 1, 2):
+            with self.subTest(policy=policy):
+                job = JobDefaultProfileSetter(
+                    options={
+                        "profile": "conf_qgis_fr",
+                        "force_profile_selection_policy": policy,
+                    }
+                )
+                self.assertEqual(job.options.force_profile_selection_policy, policy)
+
+    def test_options_invalid(self):
+        """Invalid options raise the matching QDT errors."""
+        cases = (
+            # profile is required
+            (None, JobOptionMissingError),
+            ({}, JobOptionMissingError),
+            ({"force_profile_selection_policy": 1}, JobOptionMissingError),
+            ({"profile": "conf_qgis_fr", "unknown": True}, JobOptionBadNameError),
+            ({"profile": 1}, JobOptionBadValueTypeError),
+            # QGIS only knows 0, 1 and 2
+            (
+                {"profile": "conf_qgis_fr", "force_profile_selection_policy": 3},
+                JobOptionBadValueError,
+            ),
+            (
+                {"profile": "conf_qgis_fr", "force_profile_selection_policy": -1},
+                JobOptionBadValueError,
+            ),
+            # booleans (format before 0.40.0) and equal floats are not integers
+            (
+                {"profile": "conf_qgis_fr", "force_profile_selection_policy": True},
+                JobOptionBadValueTypeError,
+            ),
+            (
+                {"profile": "conf_qgis_fr", "force_profile_selection_policy": 1.0},
+                JobOptionBadValueTypeError,
+            ),
+            (
+                {"profile": "conf_qgis_fr", "force_profile_selection_policy": "1"},
+                JobOptionBadValueTypeError,
+            ),
+        )
+        for raw_options, expected_error in cases:
+            with self.subTest(options=raw_options), self.assertRaises(expected_error):
+                JobDefaultProfileSetter(options=raw_options)
+
     # -- TESTS --------------------------------------------------------------------
     def test_job_default_profile_setter_run(self):
         """Run the job."""
@@ -98,10 +170,10 @@ class TestJobDefaultProfileSetter(unittest.TestCase):
 
     def test_job_default_profile_setter_run_with_force_profile_selection_policy(self):
         """Run the job with force profile selection policy."""
-        self.default_profile_setter_job.options["force_profile_selection_policy"] = 1
+        job = self._job_with_policy(1)
 
         # first without profiles.ini
-        self.default_profile_setter_job.run()
+        job.run()
         self.assertTrue(self.profiles_ini.exists())
         content = self.profiles_ini.read_text()
         expected_content = (
@@ -111,7 +183,7 @@ class TestJobDefaultProfileSetter(unittest.TestCase):
 
         # then with existing profiles.ini
         self.profiles_ini.write_text("[core]\ndefaultProfile=existing_profile")
-        self.default_profile_setter_job.run()
+        job.run()
         self.assertTrue(self.profiles_ini.exists())
 
         content = self.profiles_ini.read_text()
@@ -124,7 +196,7 @@ class TestJobDefaultProfileSetter(unittest.TestCase):
         self.profiles_ini.write_text(
             "[core]\ndefaultProfile=existing_profile\nselectionPolicy=2"
         )
-        self.default_profile_setter_job.run()
+        job.run()
         self.assertTrue(self.profiles_ini.exists())
 
         content = self.profiles_ini.read_text()
@@ -133,9 +205,7 @@ class TestJobDefaultProfileSetter(unittest.TestCase):
         )
         self.assertEqual(content, expected_content)
 
-        self.default_profile_setter_job.options["force_profile_selection_policy"] = 2
-
-        self.default_profile_setter_job.run()
+        self._job_with_policy(2).run()
         self.assertTrue(self.profiles_ini.exists())
         content = self.profiles_ini.read_text()
         expected_content = (
@@ -143,9 +213,7 @@ class TestJobDefaultProfileSetter(unittest.TestCase):
         )
         self.assertEqual(content, expected_content)
 
-        self.default_profile_setter_job.options["force_profile_selection_policy"] = 0
-
-        self.default_profile_setter_job.run()
+        self._job_with_policy(0).run()
         self.assertTrue(self.profiles_ini.exists())
         content = self.profiles_ini.read_text()
         expected_content = (
