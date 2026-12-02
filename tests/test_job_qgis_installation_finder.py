@@ -92,9 +92,10 @@ class TestJobQgisInstallationFinder(unittest.TestCase):
             options={"search_paths": ["QDT_TEST_QGIS_DIR", "~/qgis"]}
         )
 
+        # compare as Path objects: separators may differ on Windows
         self.assertEqual(
-            job._get_search_paths_with_environment_variable(),
-            ["/opt/qgis", str(Path("~/qgis").expanduser())],
+            [Path(p) for p in job._get_search_paths_with_environment_variable()],
+            [Path("/opt/qgis"), Path("~/qgis").expanduser()],
         )
 
     def test_preferred_version_does_not_modify_options(self):
