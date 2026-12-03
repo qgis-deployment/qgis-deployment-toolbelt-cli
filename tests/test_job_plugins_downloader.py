@@ -22,6 +22,11 @@ from pathlib import Path
 from unittest.mock import patch
 
 # package
+from qgis_deployment_toolbelt.exceptions import (
+    JobOptionBadNameError,
+    JobOptionBadValueError,
+    JobOptionBadValueTypeError,
+)
 from qgis_deployment_toolbelt.jobs.job_plugins_downloader import JobPluginsDownloader
 from qgis_deployment_toolbelt.plugins.plugin import QgisPlugin
 from qgis_deployment_toolbelt.profiles.qdt_profile import QdtProfile
@@ -34,6 +39,66 @@ from qgis_deployment_toolbelt.profiles.qdt_profile import QdtProfile
 
 class TestJobPluginsDownloader(unittest.TestCase):
     """Test plugins downloader job."""
+
+    # -- Options -----------------------------------------------------------------
+    def test_options_defaults(self):
+        """Without options (empty or no 'with' key), the defaults apply."""
+        for raw_options in ({}, None):
+            with self.subTest(options=raw_options):
+                job = JobPluginsDownloader(options=raw_options)
+                self.assertFalse(job.options.force)
+                self.assertEqual(job.options.threads, 5)
+
+    def test_options_set(self):
+        """Valid options are kept as set."""
+        for threads in range(1, 6):
+            with self.subTest(threads=threads):
+                job = JobPluginsDownloader(options={"force": True, "threads": threads})
+                self.assertTrue(job.options.force)
+                self.assertEqual(job.options.threads, threads)
+
+    def test_options_invalid(self):
+        """Invalid options raise the matching QDT errors."""
+        cases = (
+            ([], TypeError),
+            ({"unknown": 1}, JobOptionBadNameError),
+            ({"force": "true"}, JobOptionBadValueTypeError),
+            ({"force": 1}, JobOptionBadValueTypeError),
+            ({"force": None}, JobOptionBadValueTypeError),
+            ({"threads": 0}, JobOptionBadValueError),
+            ({"threads": 6}, JobOptionBadValueError),
+            ({"threads": True}, JobOptionBadValueTypeError),
+            ({"threads": 2.0}, JobOptionBadValueTypeError),
+            ({"threads": "3"}, JobOptionBadValueTypeError),
+            ({"threads": None}, JobOptionBadValueTypeError),
+        )
+        for raw_options, expected_error in cases:
+            with self.subTest(options=raw_options), self.assertRaises(expected_error):
+                JobPluginsDownloader(options=raw_options)
+
+    def test_run_uses_options(self):
+        """force skips the filtering step and threads is passed to the download."""
+        job_class = (
+            "qgis_deployment_toolbelt.jobs.job_plugins_downloader.JobPluginsDownloader"
+        )
+        plugin = QgisPlugin(name="a_plugin", url="https://example.org/a.zip")
+        for force, threads in ((False, 5), (True, 2)):
+            job = JobPluginsDownloader(options={"force": force, "threads": threads})
+            with (
+                self.subTest(force=force, threads=threads),
+                patch(f"{job_class}.list_referenced_plugins", return_value=[plugin]),
+                patch(
+                    f"{job_class}.filter_list_downloadable_plugins",
+                    return_value=[plugin],
+                ) as mock_filter,
+                patch(f"{job_class}.filter_list_copiable_plugins", return_value=[]),
+                patch(
+                    f"{job_class}.download_remote_plugins", return_value=([plugin], [])
+                ) as mock_download,
+            ):
+                job.run()
+                self.assertEqual(mock_filter.called, not force)
+                self.assertEqual(mock_download.call_args.kwargs["threads"], threads)
 
     # -- Tests -------------------------------------------------------------------
     def test_filter_plugins_location_from_profile_json(self):
