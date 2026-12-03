@@ -63,10 +63,11 @@ class TestJobEnvironmentVariables(unittest.TestCase):
 
     # -- OPTIONS -------------------------------------------------------
     def test_options_defaults(self):
-        """Only the name and the value are set: the documented defaults apply."""
-        job = JobEnvironmentVariables([{"name": "QDT_TEST", "value": "v"}])
+        """Only the required options are set: the documented defaults apply."""
+        job = JobEnvironmentVariables(
+            [{"action": "add", "name": "QDT_TEST", "value": "v"}]
+        )
         env_var = job.options[0]
-        self.assertEqual(env_var.action, "add")
         self.assertEqual(env_var.scope, "user")
         self.assertEqual(env_var.value_type, "str")
         self.assertFalse(env_var.qgis_ini_use)
@@ -98,7 +99,9 @@ class TestJobEnvironmentVariables(unittest.TestCase):
         """The value can be a bool, an int, a str or a list."""
         for value in (True, 1, "v", ["a", "b"]):
             with self.subTest(value=value):
-                job = JobEnvironmentVariables([{"name": "QDT_TEST", "value": value}])
+                job = JobEnvironmentVariables(
+                    [{"action": "add", "name": "QDT_TEST", "value": value}]
+                )
                 self.assertEqual(job.options[0].value, value)
 
     def test_options_invalid(self):
@@ -107,38 +110,68 @@ class TestJobEnvironmentVariables(unittest.TestCase):
             # the with key is a list of variables
             (None, TypeError),
             ({}, TypeError),
-            ({"name": "QDT_TEST", "value": "v"}, TypeError),
-            ([{"value": "v"}], JobOptionMissingError),
-            ([{"name": "", "value": "v"}], JobOptionBadValueError),
-            ([{"name": "QDT=TEST", "value": "v"}], JobOptionBadValueError),
+            ({"action": "add", "name": "QDT_TEST", "value": "v"}, TypeError),
+            ([{"action": "add", "value": "v"}], JobOptionMissingError),
+            ([{"name": "QDT_TEST", "value": "v"}], JobOptionMissingError),
+            ([{"action": "add", "name": "", "value": "v"}], JobOptionBadValueError),
+            (
+                [{"action": "add", "name": "QDT=TEST", "value": "v"}],
+                JobOptionBadValueError,
+            ),
             # a value is required to add a variable
-            ([{"name": "QDT_TEST"}], JobOptionMissingError),
+            ([{"action": "add", "name": "QDT_TEST"}], JobOptionMissingError),
             (
                 [{"name": "QDT_TEST", "action": "add", "value": None}],
                 JobOptionMissingError,
             ),
-            ([{"name": "QDT_TEST", "value": 1.5}], JobOptionBadValueTypeError),
-            ([{"name": "QDT_TEST", "value": {"a": 1}}], JobOptionBadValueTypeError),
+            (
+                [{"action": "add", "name": "QDT_TEST", "value": 1.5}],
+                JobOptionBadValueTypeError,
+            ),
+            (
+                [{"action": "add", "name": "QDT_TEST", "value": {"a": 1}}],
+                JobOptionBadValueTypeError,
+            ),
             (
                 [{"name": "QDT_TEST", "value": "v", "action": "set"}],
                 JobOptionBadValueError,
             ),
             (
-                [{"name": "QDT_TEST", "value": "v", "scope": "all"}],
+                [{"action": "add", "name": "QDT_TEST", "value": "v", "scope": "all"}],
                 JobOptionBadValueError,
             ),
             (
-                [{"name": "QDT_TEST", "value": "v", "value_type": "int"}],
+                [
+                    {
+                        "action": "add",
+                        "name": "QDT_TEST",
+                        "value": "v",
+                        "value_type": "int",
+                    }
+                ],
                 JobOptionBadValueError,
             ),
             (
-                [{"name": "QDT_TEST", "value": "v", "qgis_ini_use": "true"}],
+                [
+                    {
+                        "action": "add",
+                        "name": "QDT_TEST",
+                        "value": "v",
+                        "qgis_ini_use": "true",
+                    }
+                ],
                 JobOptionBadValueTypeError,
             ),
-            ([{"name": "QDT_TEST", "value": "v", "unknown": 1}], JobOptionBadNameError),
+            (
+                [{"action": "add", "name": "QDT_TEST", "value": "v", "unknown": 1}],
+                JobOptionBadNameError,
+            ),
             # one invalid variable invalidates the whole list
             (
-                [{"name": "QDT_TEST", "value": "v"}, {"name": "QDT_TEST_2"}],
+                [
+                    {"action": "add", "name": "QDT_TEST", "value": "v"},
+                    {"action": "add", "name": "QDT_TEST_2"},
+                ],
                 JobOptionMissingError,
             ),
         )
@@ -146,10 +179,12 @@ class TestJobEnvironmentVariables(unittest.TestCase):
             with self.subTest(options=raw_options), self.assertRaises(expected_error):
                 JobEnvironmentVariables(raw_options)
 
-    def test_run_applies_default_action_and_scope(self):
-        """Without action nor scope, the variable is added at user level."""
+    def test_run_applies_default_scope(self):
+        """Without scope, the variable is added at user level."""
         module = "qgis_deployment_toolbelt.jobs.job_environment_variables"
-        job = JobEnvironmentVariables([{"name": "QDT_TEST_DEFAULTS", "value": "v"}])
+        job = JobEnvironmentVariables(
+            [{"action": "add", "name": "QDT_TEST_DEFAULTS", "value": "v"}]
+        )
         self.addCleanup(environ.pop, "QDT_TEST_DEFAULTS", None)
         with (
             patch(f"{module}.opersys", "linux"),

@@ -44,8 +44,10 @@ Tell the job what to do with the environment variable:
 
 Possible_values:
 
-- `add`: add environment variable. Default value.
+- `add`: add environment variable
 - `remove`: remove environment variable
+
+**Required**.
 
 ### name
 

@@ -55,7 +55,7 @@ class EnvironmentVariableOptions(JobOptions):
     ``with`` key of the job is a list of them."""
 
     #: what to do with the environment variable
-    action: Literal["add", "remove"] = "add"
+    action: Literal["add", "remove"]
     #: name of the environment variable: not empty, without '=' (forbidden char
     name: str = Field(pattern=r"^[^=]+$")
     #: level of the environment variable

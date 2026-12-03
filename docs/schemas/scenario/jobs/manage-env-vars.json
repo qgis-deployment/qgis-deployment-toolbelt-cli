@@ -8,7 +8,6 @@
     "type": "object",
     "properties": {
       "action": {
-        "default": "add",
         "description": "Tell the job what to do with the environment variable.",
         "enum": [
           "add",
@@ -66,6 +65,7 @@
       }
     ],
     "required": [
+      "action",
       "name"
     ]
   }
