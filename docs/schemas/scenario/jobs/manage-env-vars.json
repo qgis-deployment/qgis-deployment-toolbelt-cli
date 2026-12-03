@@ -17,7 +17,8 @@
         "type": "string"
       },
       "name": {
-        "description": "Name of the environment variable.",
+        "description": "Name of the environment variable. Can't be empty nor contain an equal sign.",
+        "pattern": "^[^=]+$",
         "type": "string"
       },
       "scope": {

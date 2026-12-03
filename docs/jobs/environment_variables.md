@@ -49,7 +49,7 @@ Possible_values:
 
 ### name
 
-Name of the environment variable.
+Name of the environment variable. It can't be empty nor contain an equal sign (`=`).
 
 **Required**.
 

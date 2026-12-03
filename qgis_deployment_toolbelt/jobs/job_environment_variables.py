@@ -56,8 +56,8 @@ class EnvironmentVariableOptions(JobOptions):
 
     #: what to do with the environment variable
     action: Literal["add", "remove"] = "add"
-    #: name of the environment variable
-    name: str = Field(min_length=1)
+    #: name of the environment variable: not empty, without '=' (forbidden char
+    name: str = Field(pattern=r"^[^=]+$")
     #: level of the environment variable
     scope: Literal["system", "user"] = "user"
     #: value to set. Required to add the variable, ignored to remove it.

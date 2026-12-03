@@ -110,6 +110,7 @@ class TestJobEnvironmentVariables(unittest.TestCase):
             ({"name": "QDT_TEST", "value": "v"}, TypeError),
             ([{"value": "v"}], JobOptionMissingError),
             ([{"name": "", "value": "v"}], JobOptionBadValueError),
+            ([{"name": "QDT=TEST", "value": "v"}], JobOptionBadValueError),
             # a value is required to add a variable
             ([{"name": "QDT_TEST"}], JobOptionMissingError),
             (
