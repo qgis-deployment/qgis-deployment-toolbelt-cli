@@ -8,7 +8,6 @@
     "type": "object",
     "properties": {
       "action": {
-        "default": "add",
         "description": "Tell the job what to do with the environment variable.",
         "enum": [
           "add",
@@ -17,7 +16,8 @@
         "type": "string"
       },
       "name": {
-        "description": "Name of the environment variable.",
+        "description": "Name of the environment variable. Can't be empty nor contain an equal sign.",
+        "pattern": "^[^=]+$",
         "type": "string"
       },
       "scope": {
@@ -65,6 +65,7 @@
       }
     ],
     "required": [
+      "action",
       "name"
     ]
   }
