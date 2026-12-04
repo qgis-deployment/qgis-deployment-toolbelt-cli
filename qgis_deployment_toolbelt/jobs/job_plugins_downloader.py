@@ -18,9 +18,13 @@ from os import getenv
 from pathlib import Path
 from shutil import copy2
 
+# 3rd party
+from pydantic import Field
+
 # package
 from qgis_deployment_toolbelt.__about__ import __title_clean__
 from qgis_deployment_toolbelt.jobs.generic_job import GenericJob
+from qgis_deployment_toolbelt.jobs.options import JobOptions
 from qgis_deployment_toolbelt.plugins.plugin import QgisPlugin
 from qgis_deployment_toolbelt.utils.check_path import check_path
 from qgis_deployment_toolbelt.utils.file_downloader import download_remote_file_to_local
@@ -40,36 +44,36 @@ logger = logging.getLogger(__name__)
 # ##################################
 
 
+class PluginsDownloaderOptions(JobOptions):
+    """Options of the qplugins-downloader job."""
+
+    #: download every referenced plugin, even if its archive is already there
+    force: bool = False
+    #: number of threads to download plugins. 1 = synchronous download.
+    threads: int = Field(default=5, ge=1, le=5)
+
+
 class JobPluginsDownloader(GenericJob):
     """
     Job to download plugins.
     """
 
+    # inherited
     ID: str = "qplugins-downloader"
-    OPTIONS_SCHEMA: dict = {
-        "force": {
-            "type": bool,
-            "required": False,
-            "default": False,
-            "possible_values": None,
-            "condition": None,
-        },
-        "threads": {
-            "type": int,
-            "required": False,
-            "default": 5,
-            "possible_values": (1, 2, 3, 4, 5),
-            "condition": "in",
-        },
-    }
 
-    def __init__(self, options: dict) -> None:
+    # custom
+    OPTIONS = PluginsDownloaderOptions
+
+    def __init__(self, options: dict | None) -> None:
         """Instantiate the class.
 
-        :param dict options:  job options.
+        Args:
+            options (dict | None): options set in the ``with`` key of the scenario
+                step, see PluginsDownloaderOptions. None (no ``with`` key) means
+                default values.
         """
         super().__init__()
-        self.options: dict = self.validate_options(options)
+        self.options = PluginsDownloaderOptions.from_dict(options, job_id=self.ID)
 
         # where QDT downloads plugins
         self._ensure_folder_exists(
@@ -90,7 +94,7 @@ class JobPluginsDownloader(GenericJob):
             return
 
         # filter plugins to download, filtering out those which are not already present locally
-        if self.options.get("force") is True:
+        if self.options.force:
             qdt_plugins_to_download = qdt_referenced_plugins
             qdt_plugins_to_copy = []
         else:
@@ -112,7 +116,7 @@ class JobPluginsDownloader(GenericJob):
             downloaded_plugins, failed_downloads = self.download_remote_plugins(
                 plugins_to_download=qdt_plugins_to_download,
                 destination_parent_folder=self.qdt_plugins_folder,
-                threads=self.options.get("threads", 5),
+                threads=self.options.threads,
             )
             logger.debug(f"{len(downloaded_plugins)} plugins downloaded.")
             if len(failed_downloads):
@@ -242,7 +246,7 @@ class JobPluginsDownloader(GenericJob):
         Args:
             plugins_to_download (List[QgisPlugin]): list of plugins to download
             destination_parent_folder (Path): where to store downloaded plugins
-            threads (int, optional): number of threads to use. If 0, downloads will be \
+            threads (int, optional): number of threads to use. If 1, downloads will be \
                 performed synchronously. Defaults to 5.
 
         Returns:
