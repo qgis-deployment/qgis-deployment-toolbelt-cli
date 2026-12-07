@@ -15,15 +15,15 @@ Author: Julien Moura (https://github.com/guts)
 import logging
 from pathlib import Path
 from shutil import ReadError, unpack_archive
-from typing import get_args
+from typing import Literal
 
 # package
 from qgis_deployment_toolbelt.constants import (
-    DEFAULT_DELETION_POLICY,
     MANAGED_PLUGINS_MANIFEST_FILENAME,
     DeletionPolicy,
 )
 from qgis_deployment_toolbelt.jobs.generic_job import GenericJob
+from qgis_deployment_toolbelt.jobs.options import JobOptions
 from qgis_deployment_toolbelt.plugins.manifest import (
     _add_plugin_to_manifest,
     _read_qdt_managed_plugins_manifest,
@@ -47,43 +47,39 @@ logger = logging.getLogger(__name__)
 # ##################################
 
 
+class PluginsSynchronizerOptions(JobOptions):
+    """Options of the qplugins-synchronizer job."""
+
+    #: deletion policy to apply when removing plugins.
+    #: None = QDT_DELETION_POLICY environment variable
+    deletion_policy: DeletionPolicy | None = None
+    #: which profile.json files list the plugins: those of the profiles downloaded
+    #: by the running scenario or those of the installed profiles
+    profile_ref: Literal["downloaded", "installed"]
+    #: custom path to folder with zipped plugins
+    source: str | None = None
+
+
 class JobPluginsSynchronizer(GenericJob):
     """
     Job to download and synchronize plugins.
     """
 
+    # inherited
     ID: str = "qplugins-synchronizer"
-    OPTIONS_SCHEMA: dict = {
-        "deletion_policy": {
-            "type": str,
-            "required": False,
-            "default": DEFAULT_DELETION_POLICY,
-            "possible_values": get_args(DeletionPolicy),
-            "condition": "in",
-        },
-        "profile_ref": {
-            "type": str,
-            "required": False,
-            "default": "installed",
-            "possible_values": ("downloaded", "installed"),
-            "condition": None,
-        },
-        "source": {
-            "type": str,
-            "required": False,
-            "default": None,
-            "possible_values": None,
-            "condition": None,
-        },
-    }
 
-    def __init__(self, options: dict) -> None:
+    # custom
+    OPTIONS = PluginsSynchronizerOptions
+
+    def __init__(self, options: dict | None) -> None:
         """Instantiate the class.
 
-        :param dict options:  job options.
+        Args:
+            options (dict | None): options set in the ``with`` key of the scenario
+                step, see PluginsSynchronizerOptions
         """
         super().__init__()
-        self.options: dict = self.validate_options(options)
+        self.options = PluginsSynchronizerOptions.from_dict(options, job_id=self.ID)
 
         # where QDT downloads plugins
         self._ensure_folder_exists(
@@ -92,7 +88,7 @@ class JobPluginsSynchronizer(GenericJob):
         logger.debug(f"QDT plugins folder: {self.qdt_plugins_folder}")
 
         # which profile.json file to use
-        if self.options.get("profile_ref") == "installed":
+        if self.options.profile_ref == "installed":
             self.profiles_path = self.qgis_profiles_path
             logger.debug(
                 "Using plugins listed into profile.json files found into profiles "
@@ -121,14 +117,14 @@ class JobPluginsSynchronizer(GenericJob):
 
         if qdt_profiles is None:
             logger.error(
-                f"No QGIS profile found in {self.options.get('profile_ref')} folder: "
+                f"No QGIS profile found in {self.options.profile_ref} folder: "
                 f"{self.profiles_path}"
             )
             return
 
         for qdt_profile in qdt_profiles:
             # determine folder
-            if self.options.get("profile_ref") == "installed":
+            if self.options.profile_ref == "installed":
                 profile_plugins_folder = qdt_profile.folder / "python/plugins"
             # check if the profile is installed
             elif not qdt_profile.path_in_qgis.joinpath("profile.json").is_file():
@@ -242,7 +238,7 @@ class JobPluginsSynchronizer(GenericJob):
         qdt_managed_plugins_manifests: dict[Path, dict[str, dict[str, str]]] = {}
 
         for profile, plugin, source_path in list_plugins_to_profiles:
-            if self.options.get("profile_ref") == "installed":
+            if self.options.profile_ref == "installed":
                 profile_plugins_folder = profile.folder / "python/plugins"
             else:
                 profile_plugins_folder = profile.path_in_qgis / "python/plugins"
@@ -267,7 +263,7 @@ class JobPluginsSynchronizer(GenericJob):
                     try:
                         move_files_to_trash_or_delete(
                             files_to_trash=plugin_installed_folder,
-                            policy=self.options.get("deletion_policy"),
+                            policy=self.options.deletion_policy,
                         )
                     except OSError as err:
                         logger.error(

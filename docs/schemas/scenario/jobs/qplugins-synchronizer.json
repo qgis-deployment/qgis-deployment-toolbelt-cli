@@ -16,7 +16,6 @@
             "type": "string"
         },
         "profile_ref": {
-            "default": "installed",
             "description": "Which `profile.json` file to use as reference.",
             "enum": [
                 "downloaded",
@@ -25,8 +24,11 @@
             "type": "string"
         },
         "source": {
-            "description": "Where to find plugins zip files.",
+            "description": "Not used: plugins zip files are always read from the plugins subfolder of the QDT working folder.",
             "type": "string"
         }
-    }
+    },
+    "required": [
+        "profile_ref"
+    ]
 }

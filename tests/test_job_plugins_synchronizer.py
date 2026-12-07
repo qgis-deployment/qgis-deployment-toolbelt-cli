@@ -24,7 +24,12 @@ from unittest.mock import patch
 
 # package
 from qgis_deployment_toolbelt.constants import MANAGED_PLUGINS_MANIFEST_FILENAME
-from qgis_deployment_toolbelt.exceptions import JobOptionBadNameError
+from qgis_deployment_toolbelt.exceptions import (
+    JobOptionBadNameError,
+    JobOptionBadValueError,
+    JobOptionBadValueTypeError,
+    JobOptionMissingError,
+)
 from qgis_deployment_toolbelt.jobs import job_plugins_synchronizer
 from qgis_deployment_toolbelt.jobs.job_plugins_synchronizer import (
     JobPluginsSynchronizer,
@@ -81,7 +86,7 @@ class TestJobPluginsSynchronizer(unittest.TestCase):
         with tempfile.TemporaryDirectory(
             prefix="QDT_test_plugins_sync_upgrade_delete_"
         ) as tmp_dir:
-            options = {}
+            options = {"profile_ref": "downloaded"}
             job = JobPluginsSynchronizer(options=options)
 
             profile = self._make_profile_in_tmpdir(Path(tmp_dir), "test_delete")
@@ -120,14 +125,64 @@ class TestJobPluginsSynchronizer(unittest.TestCase):
     def test_action_option_removed(self):
         """The 'action' option was removed in QDT 0.50: using it must fail."""
         with self.assertRaises(JobOptionBadNameError):
-            JobPluginsSynchronizer(options={"action": "create_or_restore"})
+            JobPluginsSynchronizer(
+                options={"action": "create_or_restore", "profile_ref": "installed"}
+            )
+
+    def test_options_defaults(self):
+        """Only the required profile_ref is set: the defaults apply."""
+        job = JobPluginsSynchronizer(options={"profile_ref": "installed"})
+        # None: resolved from QDT_DELETION_POLICY when removing
+        self.assertIsNone(job.options.deletion_policy)
+        self.assertIsNone(job.options.source)
+
+    def test_options_set(self):
+        """Valid options are kept as set and profile_ref selects the profiles."""
+        for profile_ref in ("downloaded", "installed"):
+            with self.subTest(profile_ref=profile_ref):
+                job = JobPluginsSynchronizer(
+                    options={
+                        "deletion_policy": "trash_only",
+                        "profile_ref": profile_ref,
+                        "source": "~/.cache/qgis-deployment-toolbelt/plugins",
+                    }
+                )
+                self.assertEqual(job.options.deletion_policy, "trash_only")
+                self.assertEqual(job.options.profile_ref, profile_ref)
+                self.assertEqual(
+                    job.profiles_path,
+                    job.qgis_profiles_path
+                    if profile_ref == "installed"
+                    else job.qdt_downloaded_repositories,
+                )
+
+    def test_options_invalid(self):
+        """Invalid options raise the matching QDT errors."""
+        cases = (
+            ([], TypeError),
+            # profile_ref is required
+            (None, JobOptionMissingError),
+            ({}, JobOptionMissingError),
+            ({"deletion_policy": "trash_only"}, JobOptionMissingError),
+            ({"profile_ref": "typo"}, JobOptionBadValueError),
+            ({"profile_ref": ""}, JobOptionBadValueError),
+            (
+                {"profile_ref": "installed", "deletion_policy": "bad"},
+                JobOptionBadValueError,
+            ),
+            ({"profile_ref": "installed", "source": 1}, JobOptionBadValueTypeError),
+            ({"profile_ref": "installed", "unknown": 1}, JobOptionBadNameError),
+        )
+        for raw_options, expected_error in cases:
+            with self.subTest(options=raw_options), self.assertRaises(expected_error):
+                JobPluginsSynchronizer(options=raw_options)
 
     def test_install_plugin_upgrade_mode_keep(self):
         """Test that upgrade_mode=keep preserves existing files in the plugin folder."""
         with tempfile.TemporaryDirectory(
             prefix="QDT_test_plugins_sync_upgrade_keep_"
         ) as tmp_dir:
-            options = {}
+            options = {"profile_ref": "downloaded"}
             job = JobPluginsSynchronizer(options=options)
 
             profile = self._make_profile_in_tmpdir(Path(tmp_dir), "test_keep")
@@ -265,7 +320,7 @@ class TestJobPluginsSynchronizer(unittest.TestCase):
         with tempfile.TemporaryDirectory(
             prefix="QDT_test_plugins_sync_install_manifest_"
         ) as tmp_dir:
-            options = {}
+            options = {"profile_ref": "downloaded"}
             job = JobPluginsSynchronizer(options=options)
 
             profile = self._make_profile_in_tmpdir(Path(tmp_dir), "test_manifest")
@@ -301,7 +356,7 @@ class TestJobPluginsSynchronizer(unittest.TestCase):
         with tempfile.TemporaryDirectory(
             prefix="QDT_test_plugins_sync_install_manifest_batch_"
         ) as tmp_dir:
-            options = {}
+            options = {"profile_ref": "downloaded"}
             job = JobPluginsSynchronizer(options=options)
 
             profile = self._make_profile_in_tmpdir(Path(tmp_dir), "test_batch")
