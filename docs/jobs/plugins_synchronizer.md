@@ -36,7 +36,7 @@ Possible_values:
 - `downloaded`: read plugins from the profiles downloaded by the running scenario (`repositories/<scenario id>` in the QDT working folder) before they are copied in to the user QGIS data. Profiles downloaded by other scenarios are ignored, as well as profiles not installed yet. Make sure they exist, typically with running the [`qprofiles-synchronizer`](./profiles_synchronizer.md) job before.
 - `installed`: read plugins from the installed profiles (folders in user data QGIS3). Useful when using a scenario without the `qprofiles-manager` job. Be careful: if the end-user edits the profile.json file located directly into the QGIS profile folder to control the plugins synchronization.
 
-Default: `~/.cache/qgis-deployment-toolbelt/plugins`
+**Required**.
 
 ### source
 
@@ -52,7 +52,7 @@ Default: `~/.cache/qgis-deployment-toolbelt/plugins`
 
 ### Workflow
 
-1. List plugins archives into the source folder. Default: `~/.cache/qgis-deployment-toolbelt/plugins`
+1. List plugins archives into the `plugins` subfolder of the QDT working folder. Default: `~/.cache/qgis-deployment-toolbelt/plugins`
 1. Parse profiles installed
 1. Compare plugin versions between referenced in profile.json and the one installed
 1. If version plugin in installed profile is inferior, unzip the download plugin in installed profiles. Upgrade process can be controlled per plugin in `profile.json` using [`upgrade_mode`](../reference/qdt_profile.md#upgrade_mode):
