@@ -85,6 +85,9 @@ ENV_VAR_QGIS_VERSION: str = "QDT_QGIS_VERSION"
 # max size of an HTTP error response body written to logs
 HTTP_ERROR_BODY_MAX_LOGGED_BYTES: int = 500
 
+#: protocols to download profiles
+ProfilesProtocol = Literal["git_local", "git_remote", "http"]
+
 # description to insert in Desktop and Start menu shortcuts to 'mark' shortcuts created
 QDT_SHORTCUT_DESCRIPTION_PREFIX: str = f"Created with {__title__}"
 # specials chars not allowed in a profile name used in shortcuts
