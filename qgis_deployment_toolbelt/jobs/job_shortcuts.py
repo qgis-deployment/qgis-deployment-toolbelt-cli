@@ -164,7 +164,7 @@ class JobShortcutsManager(GenericJob):
                     exec_path=self.os_config.get_qgis_bin_path(),
                     description=f"{QDT_SHORTCUT_DESCRIPTION_PREFIX} {__version__}",
                     icon_path=self._get_icon_path(
-                        profile=qdt_profile, icon_filename=inc_shortcut.profile
+                        profile=qdt_profile, icon_filename=inc_shortcut.icon
                     ),
                     exec_arguments=self._get_arguments_ready(
                         inc_shortcut.profile,
@@ -251,7 +251,9 @@ class JobShortcutsManager(GenericJob):
 
         return icon_path
 
-    def _get_icon_path(self, profile: QdtProfile, icon_filename: str) -> Path | None:
+    def _get_icon_path(
+        self, profile: QdtProfile, icon_filename: str | None
+    ) -> Path | None:
         """Get icon path to use with the shortcut. Looking for:
 
             1. checks if an icon key has been specified in the profile.json file and
@@ -263,7 +265,8 @@ class JobShortcutsManager(GenericJob):
 
         Args:
             profile (QdtProfile): QGIS profile object
-            icon_filename (str): icon path as mentioned into the scenario file
+            icon_filename (str | None): icon path as mentioned into the scenario
+                file, None if not set
 
         Returns:
             Path: icon path as Path if str or Path, else None

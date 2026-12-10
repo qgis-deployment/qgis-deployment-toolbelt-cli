@@ -172,6 +172,64 @@ class TestJobShortcuts(unittest.TestCase):
             desktop=True, start_menu=False
         )
 
+    def test_run_uses_shortcut_icon(self):
+        """The icon set in the scenario is used, unless profile.json sets one."""
+        cases = (
+            # (icon in scenario, icon in profile.json, expected icon filename)
+            ("images/scenario.png", None, "scenario.png"),
+            ("images/scenario.png", "images/profile.png", "profile.png"),
+            (None, None, None),
+        )
+        with tempfile.TemporaryDirectory(prefix="QDT_test_shortcuts_") as tmp_dir:
+            installed_folder = Path(tmp_dir, "unit_test")
+            installed_folder.joinpath("images").mkdir(parents=True)
+            installed_folder.joinpath("profile.json").write_text(
+                '{"name": "unit_test"}', encoding="UTF-8"
+            )
+            for filename in ("scenario.png", "profile.png"):
+                installed_folder.joinpath("images", filename).touch()
+
+            for scenario_icon, profile_icon, expected in cases:
+                job = JobShortcutsManager(
+                    options={"include": [{**self.SHORTCUT, "icon": scenario_icon}]}
+                )
+                with (
+                    self.subTest(
+                        scenario_icon=scenario_icon, profile_icon=profile_icon
+                    ),
+                    patch.dict(
+                        environ,
+                        {
+                            "QGIS_CUSTOM_CONFIG_PATH": tmp_dir,
+                            "QDT_SHORTCUTS_MANIFEST_PATH": str(
+                                Path(tmp_dir, "manifest.json")
+                            ),
+                        },
+                    ),
+                    patch(
+                        "qgis_deployment_toolbelt.jobs.job_shortcuts.ApplicationShortcut"
+                    ) as mock_shortcut,
+                ):
+                    qdt_profile = QdtProfile(
+                        name="unit_test",
+                        folder=Path(tmp_dir, "downloaded", "unit_test"),
+                        icon=profile_icon,
+                    )
+                    mock_shortcut.return_value.create.return_value = (None, None)
+                    with patch.object(
+                        job, "list_downloaded_profiles", return_value=(qdt_profile,)
+                    ):
+                        job.run()
+
+                    icon_path = mock_shortcut.call_args.kwargs["icon_path"]
+                    if expected is None:
+                        self.assertIsNone(icon_path)
+                    else:
+                        self.assertEqual(
+                            icon_path,
+                            installed_folder.joinpath("images", expected).resolve(),
+                        )
+
     def test_shortcut_not_created_for_not_installed_profile(self):
         """A shortcut must only target a profile installed by QDT (with its
         profile.json), otherwise QGIS launches an empty or partial profile."""

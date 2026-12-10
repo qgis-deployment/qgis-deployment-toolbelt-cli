@@ -69,7 +69,14 @@ Default: `false`
 #### icon
 
 Filename of the icon to use for the shortcut. The path is relative to the profile folder.
-If not set, the defaut QGIS icon is used instead.
+
+The icon is looked for in this order:
+
+1. the `icon` set in the `profile.json` of the profile, if the file exists: it takes precedence over this option;
+2. this option, searched in the installed profile folder and its subfolders;
+3. this option, relative to the folder QDT is launched from.
+
+If no icon is found, the defaut QGIS icon is used instead.
 
 #### label
 
