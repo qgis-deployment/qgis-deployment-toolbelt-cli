@@ -76,6 +76,8 @@ With repository on [UNC path](https://en.wikipedia.org/wiki/Path_(computing)#Uni
 
 Name of the branch to use when working with a git repository.
 
+**Required** when `protocol` is `git_local` or `git_remote`, else it's ignored.
+
 ### deletion_policy
 
 [Deletion policy](../usage/settings.md#deletion-policy) to apply when it comes to removing files from the end-user disk.
@@ -90,9 +92,11 @@ Set which protocol to use.
 
 Possible_values:
 
-- `git_local`: use git to clone or pull changes from a repository accessible through filesystem, on the same computer or a shared drive on local network. `source` must end with `.git` and `branch` should also be set.
-- `git_remote` (_default_): use git to clone or pull changes from a remote repository accessible through underlying HTTP protocol. `source` must end with `.git` and `branch` should also be set.
+- `git_local`: use git to clone or pull changes from a repository accessible through filesystem, on the same computer or a shared drive on local network. `source` must end with `.git` and `branch` must also be set.
+- `git_remote`: use git to clone or pull changes from a remote repository accessible through underlying HTTP protocol. `source` must end with `.git` and `branch` must also be set.
 - `http`: use HTTP to download remote profiles. Source must start with `http`.
+
+**Required**.
 
 ### source
 
@@ -103,3 +107,5 @@ Must start with:
 - `file://`: for local disk or network
 - `git://` (_recomended_): for git repositories
 - `https://`: for profiles stored into git repositories accessible through HTTP or profiles downloadable through an HTTP server
+
+**Required**.

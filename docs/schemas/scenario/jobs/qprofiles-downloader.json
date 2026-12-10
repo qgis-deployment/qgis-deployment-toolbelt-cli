@@ -6,8 +6,8 @@
     "type": "object",
     "properties": {
         "branch": {
-            "default": "master",
-            "description": "Name of the branch to use when working with a git repository.",
+            "description": "Name of the branch to use when working with a git repository. Ignored with the http protocol.",
+            "minLength": 1,
             "type": "string"
         },
         "deletion_policy": {
@@ -31,9 +31,14 @@
         },
         "source": {
             "description": "Location of profiles. Typically: 'https://github.com/qgis-deployment/qgis-deployment-toolbelt-cli.git' or 'https://raw.githubusercontent.com/qgis-deployment/qgis-deployment-toolbelt-cli/examples/'",
+            "pattern": "^(https?|git|file)://",
             "type": "string"
         }
     },
+    "required": [
+        "protocol",
+        "source"
+    ],
     "allOf": [
         {
             "if": {
@@ -41,7 +46,10 @@
                     "protocol": {
                         "const": "git_local"
                     }
-                }
+                },
+                "required": [
+                    "protocol"
+                ]
             },
             "then": {
                 "required": [
@@ -55,7 +63,10 @@
                     "protocol": {
                         "const": "git_remote"
                     }
-                }
+                },
+                "required": [
+                    "protocol"
+                ]
             },
             "then": {
                 "required": [

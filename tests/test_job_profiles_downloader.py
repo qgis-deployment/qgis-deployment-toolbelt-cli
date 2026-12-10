@@ -26,6 +26,12 @@ from unittest.mock import patch
 from git import Repo as GitPythonRepo
 
 # package
+from qgis_deployment_toolbelt.exceptions import (
+    JobOptionBadNameError,
+    JobOptionBadValueError,
+    JobOptionBadValueTypeError,
+    JobOptionMissingError,
+)
 from qgis_deployment_toolbelt.jobs.generic_job import GenericJob
 from qgis_deployment_toolbelt.jobs.job_profiles_downloader import (
     JobProfilesDownloader,
@@ -68,6 +74,110 @@ class TestJobProfilesDownloader(unittest.TestCase):
         )
         job.run()
         return job
+
+    # -- Options -----------------------------------------------------------------
+    GIT_REMOTE = {
+        "branch": "main",
+        "protocol": "git_remote",
+        "source": "https://github.com/org/repo.git",
+    }
+
+    def test_options_defaults(self):
+        """Only the required options are set: the defaults apply."""
+        job = JobProfilesDownloader(
+            options={"protocol": "http", "source": "https://srv.intra/qdt/"}
+        )
+        # no branch with http
+        self.assertIsNone(job.options.branch)
+        # None: resolved from QDT_DELETION_POLICY when removing
+        self.assertIsNone(job.options.deletion_policy)
+
+    def test_options_set(self):
+        """Valid options are kept as set."""
+        job = JobProfilesDownloader(
+            options={**self.GIT_REMOTE, "deletion_policy": "trash_only"}
+        )
+        self.assertEqual(job.options.branch, "main")
+        self.assertEqual(job.options.deletion_policy, "trash_only")
+        self.assertEqual(job.options.protocol, "git_remote")
+        self.assertEqual(job.options.source, "https://github.com/org/repo.git")
+
+    def test_options_invalid(self):
+        """Invalid options raise the matching QDT errors."""
+        cases = (
+            ([], TypeError),
+            # protocol and source are required
+            (None, JobOptionMissingError),
+            ({}, JobOptionMissingError),
+            ({"source": "https://srv.intra/qdt/"}, JobOptionMissingError),
+            ({"protocol": "http"}, JobOptionMissingError),
+            # branch is required with the git protocols
+            (
+                {"protocol": "git_remote", "source": "https://github.com/org/repo.git"},
+                JobOptionMissingError,
+            ),
+            (
+                {"protocol": "git_local", "source": "file:///repo.git"},
+                JobOptionMissingError,
+            ),
+            ({**self.GIT_REMOTE, "branch": None}, JobOptionMissingError),
+            ({**self.GIT_REMOTE, "branch": ""}, JobOptionBadValueError),
+            ({**self.GIT_REMOTE, "branch": 1}, JobOptionBadValueTypeError),
+            ({**self.GIT_REMOTE, "protocol": "ftp"}, JobOptionBadValueError),
+            (
+                {**self.GIT_REMOTE, "source": "ftp://srv/repo.git"},
+                JobOptionBadValueError,
+            ),
+            ({**self.GIT_REMOTE, "source": "/local/repo"}, JobOptionBadValueError),
+            ({**self.GIT_REMOTE, "source": 1}, JobOptionBadValueTypeError),
+            ({**self.GIT_REMOTE, "deletion_policy": "bad"}, JobOptionBadValueError),
+            ({**self.GIT_REMOTE, "unknown": 1}, JobOptionBadNameError),
+        )
+        for raw_options, expected_error in cases:
+            with self.subTest(options=raw_options), self.assertRaises(expected_error):
+                JobProfilesDownloader(options=raw_options)
+
+    def test_run_uses_options(self):
+        """The options select the download handler and are passed to it."""
+        module = "qgis_deployment_toolbelt.jobs.job_profiles_downloader"
+        cases = (
+            (
+                {**self.GIT_REMOTE, "deletion_policy": "trash_only"},
+                "RemoteGitHandler",
+                {
+                    "source_repository_url": "https://github.com/org/repo.git",
+                    "branch_to_use": "main",
+                    "deletion_policy": "trash_only",
+                },
+            ),
+            (
+                {
+                    "branch": "dev",
+                    "protocol": "git_local",
+                    "source": "file:///repo.git",
+                },
+                "LocalGitHandler",
+                {
+                    "source_repository_path_or_uri": "file:///repo.git",
+                    "branch_to_use": "dev",
+                },
+            ),
+            (
+                {"protocol": "http", "source": "https://srv.intra/qdt/"},
+                "HttpHandler",
+                {"source_repository_path_or_uri": "https://srv.intra/qdt/"},
+            ),
+        )
+        for raw_options, handler_name, expected_kwargs in cases:
+            job = JobProfilesDownloader(options=raw_options)
+            with (
+                self.subTest(handler=handler_name),
+                patch(f"{module}.{handler_name}") as mock_handler,
+                patch.object(job, "clear_profiles_cache"),
+                patch.object(job, "list_downloaded_profiles", return_value=None),
+            ):
+                job.run()
+                mock_handler.assert_called_once_with(**expected_kwargs)
 
     # -- Tests -------------------------------------------------------------------
     def test_run_refreshes_cached_downloaded_profiles(self):
