@@ -10,8 +10,8 @@ field per option, and validated with :meth:`JobOptions.from_dict`:
 - values are checked strictly: no conversion (``"5"`` is not accepted for an int);
 - validated options are read-only.
 
-Validation errors are raised as the QDT job options exceptions, to keep the same
-messages and ``except`` clauses as the legacy ``OPTIONS_SCHEMA`` validation.
+Validation errors are raised as the QDT job options exceptions
+(``JobOption*Error``), so that callers catch the same errors whatever the job.
 
 Example:
     .. code-block:: python
