@@ -153,6 +153,7 @@ class TestJobProfilesDownloader(unittest.TestCase):
             (
                 {
                     "branch": "dev",
+                    "deletion_policy": "force_delete",
                     "protocol": "git_local",
                     "source": "file:///repo.git",
                 },
@@ -160,12 +161,20 @@ class TestJobProfilesDownloader(unittest.TestCase):
                 {
                     "source_repository_path_or_uri": "file:///repo.git",
                     "branch_to_use": "dev",
+                    "deletion_policy": "force_delete",
                 },
             ),
             (
-                {"protocol": "http", "source": "https://srv.intra/qdt/"},
+                {
+                    "deletion_policy": "trash_only",
+                    "protocol": "http",
+                    "source": "https://srv.intra/qdt/",
+                },
                 "HttpHandler",
-                {"source_repository_path_or_uri": "https://srv.intra/qdt/"},
+                {
+                    "source_repository_path_or_uri": "https://srv.intra/qdt/",
+                    "deletion_policy": "trash_only",
+                },
             ),
         )
         for raw_options, handler_name, expected_kwargs in cases:

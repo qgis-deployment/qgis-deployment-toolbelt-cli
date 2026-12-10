@@ -109,6 +109,7 @@ class JobProfilesDownloader(GenericJob):
                 downloader = LocalGitHandler(
                     source_repository_path_or_uri=self.options.source,
                     branch_to_use=self.options.branch,
+                    deletion_policy=self.options.deletion_policy,
                 )
             else:
                 logger.error(
@@ -125,6 +126,7 @@ class JobProfilesDownloader(GenericJob):
                 raise NotImplementedError
             downloader = HttpHandler(
                 source_repository_path_or_uri=self.options.source,
+                deletion_policy=self.options.deletion_policy,
             )
         else:
             logger.critical(
