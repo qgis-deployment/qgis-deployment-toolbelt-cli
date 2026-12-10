@@ -22,6 +22,12 @@ from pathlib import Path
 from unittest.mock import patch
 
 # package
+from qgis_deployment_toolbelt.exceptions import (
+    JobOptionBadNameError,
+    JobOptionBadValueError,
+    JobOptionBadValueTypeError,
+    JobOptionMissingError,
+)
 from qgis_deployment_toolbelt.jobs.job_shortcuts import JobShortcutsManager
 from qgis_deployment_toolbelt.profiles.qdt_profile import QdtProfile
 from qgis_deployment_toolbelt.shortcuts.manifest import (
@@ -36,6 +42,135 @@ from qgis_deployment_toolbelt.shortcuts.manifest import (
 
 class TestJobShortcuts(unittest.TestCase):
     """Test shortcuts manager job."""
+
+    # -- Options -----------------------------------------------------------------
+    SHORTCUT = {"label": "QGIS - Unit test", "profile": "unit_test"}
+
+    def test_options_defaults(self):
+        """Without options (empty or no 'with' key), the defaults apply."""
+        for raw_options in ({}, None):
+            with self.subTest(options=raw_options):
+                job = JobShortcutsManager(options=raw_options)
+                self.assertEqual(job.options.action, "create_or_restore")
+                self.assertEqual(job.options.include, [])
+
+        shortcut = JobShortcutsManager(options={"include": [self.SHORTCUT]}).options
+        shortcut = shortcut.include[0]
+        self.assertIsNone(shortcut.additional_arguments)
+        self.assertFalse(shortcut.desktop)
+        self.assertIsNone(shortcut.icon)
+        self.assertTrue(shortcut.start_menu)
+
+    def test_options_set(self):
+        """Valid options are kept as set, one item per shortcut."""
+        job = JobShortcutsManager(
+            options={
+                "action": "create",
+                "include": [
+                    {
+                        **self.SHORTCUT,
+                        "additional_arguments": ["--noversioncheck"],
+                        "desktop": True,
+                        "icon": "qgis.ico",
+                        "start_menu": False,
+                    },
+                    # a str is accepted, split on spaces when the shortcut is made
+                    {**self.SHORTCUT, "additional_arguments": "--nologo --noplugins"},
+                    # deprecated, accepted to keep existing scenarios valid
+                    {**self.SHORTCUT, "qgis_path": "/usr/bin/qgis"},
+                ],
+            }
+        )
+        self.assertEqual(job.options.action, "create")
+        self.assertEqual(len(job.options.include), 3)
+        first = job.options.include[0]
+        self.assertEqual(first.additional_arguments, ["--noversioncheck"])
+        self.assertTrue(first.desktop)
+        self.assertEqual(first.icon, "qgis.ico")
+        self.assertFalse(first.start_menu)
+        self.assertEqual(
+            job.options.include[1].additional_arguments, "--nologo --noplugins"
+        )
+
+    def test_options_invalid(self):
+        """Invalid options, of the job or of a shortcut, raise the QDT errors."""
+        cases = (
+            ([], TypeError),
+            ({"unknown": 1}, JobOptionBadNameError),
+            ({"action": "bad"}, JobOptionBadValueError),
+            ({"include": self.SHORTCUT}, JobOptionBadValueTypeError),
+            ({"include": "unit_test"}, JobOptionBadValueTypeError),
+            ({"include": [1]}, JobOptionBadValueTypeError),
+            # label and profile are required in each shortcut
+            ({"include": [{"profile": "unit_test"}]}, JobOptionMissingError),
+            ({"include": [{"label": "QGIS"}]}, JobOptionMissingError),
+            ({"include": [{**self.SHORTCUT, "unknown": 1}]}, JobOptionBadNameError),
+            (
+                {"include": [{**self.SHORTCUT, "desktop": "yes"}]},
+                JobOptionBadValueTypeError,
+            ),
+            (
+                {"include": [{**self.SHORTCUT, "additional_arguments": ["--x", 1]}]},
+                JobOptionBadValueTypeError,
+            ),
+            # one invalid shortcut invalidates the whole job
+            ({"include": [self.SHORTCUT, {"label": "QGIS"}]}, JobOptionMissingError),
+        )
+        for raw_options, expected_error in cases:
+            with self.subTest(options=raw_options), self.assertRaises(expected_error):
+                JobShortcutsManager(options=raw_options)
+
+    def test_run_uses_shortcut_options(self):
+        """The options of each shortcut are passed to the shortcut handler."""
+        job = JobShortcutsManager(
+            options={
+                "include": [
+                    {
+                        **self.SHORTCUT,
+                        "additional_arguments": ["--noversioncheck"],
+                        "desktop": True,
+                        "start_menu": False,
+                    }
+                ]
+            }
+        )
+        with tempfile.TemporaryDirectory(prefix="QDT_test_shortcuts_") as tmp_dir:
+            Path(tmp_dir, "unit_test").mkdir()
+            Path(tmp_dir, "unit_test", "profile.json").write_text(
+                '{"name": "unit_test"}', encoding="UTF-8"
+            )
+            with (
+                patch.dict(
+                    environ,
+                    {
+                        "QGIS_CUSTOM_CONFIG_PATH": tmp_dir,
+                        "QDT_SHORTCUTS_MANIFEST_PATH": str(
+                            Path(tmp_dir, "manifest.json")
+                        ),
+                    },
+                ),
+                patch(
+                    "qgis_deployment_toolbelt.jobs.job_shortcuts.ApplicationShortcut"
+                ) as mock_shortcut,
+            ):
+                qdt_profile = QdtProfile(
+                    name="unit_test", folder=Path(tmp_dir, "downloaded", "unit_test")
+                )
+                mock_shortcut.return_value.create.return_value = (None, None)
+                with patch.object(
+                    job, "list_downloaded_profiles", return_value=(qdt_profile,)
+                ):
+                    job.run()
+
+        mock_shortcut.assert_called_once()
+        self.assertEqual(mock_shortcut.call_args.kwargs["name"], "QGIS - Unit test")
+        self.assertEqual(
+            mock_shortcut.call_args.kwargs["exec_arguments"],
+            ["--profile", '"unit_test"', "--noversioncheck"],
+        )
+        mock_shortcut.return_value.create.assert_called_once_with(
+            desktop=True, start_menu=False
+        )
 
     def test_shortcut_not_created_for_not_installed_profile(self):
         """A shortcut must only target a profile installed by QDT (with its

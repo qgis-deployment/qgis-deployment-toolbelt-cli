@@ -15,15 +15,19 @@
             "type": "string"
         },
         "include": {
-            "description": "Name of the branch to use when working with a git repository.",
+            "default": [],
+            "description": "List of shortcuts to create.",
             "type": "array",
             "items": {
                 "type": "object",
                 "properties": {
                     "additional_arguments": {
-                        "description": "Arguments to pass to QGIS executable.",
+                        "description": "Arguments to pass to QGIS executable. A single string is split on spaces.",
                         "example": "--noversioncheck",
-                        "type": "array",
+                        "type": [
+                            "array",
+                            "string"
+                        ],
                         "items": {
                             "type": "string"
                         }
@@ -51,7 +55,7 @@
                         "type": "string"
                     },
                     "start_menu": {
-                        "default": false,
+                        "default": true,
                         "description": "If true, create a shortcut in start menu.",
                         "type": "boolean"
                     }
