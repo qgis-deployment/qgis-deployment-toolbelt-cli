@@ -81,6 +81,9 @@ Possible_values:
 - `str`: a raw and simple string. Default value.
 - `url`: an HTTP/S URL
 
+> [!NOTE]
+> The value is set as is, except for the `path` type: `~` and variables such as `$HOME` or `%USERPROFILE%` are expanded only with `value_type: path`. On Linux, up to version 0.50, a `str` value was written unquoted in the shell profile, so the shell expanded `~` and `$` itself: set `value_type: path` to keep this expansion.
+
 ### qgis_ini_use
 
 Indicate that environnement variable will be used in QGIS .ini file.

@@ -237,6 +237,76 @@ class TestUtilsLinux(unittest.TestCase):
                     self.assertFalse(os_linux.set_environment_variable(name, "x"))
                     self.assertEqual(profile_file.read_text(encoding="UTF-8"), "")
 
+    def test_delete_environment_variable_keeps_others(self):
+        """Removing a variable keeps the other variables of the QDT block, and the
+        block is removed with its last variable."""
+        with tempfile.TemporaryDirectory(prefix="QDT_test_os_linux_") as tmp_dir:
+            profile_file = Path(tmp_dir, ".profile")
+            profile_file.write_text("# user line\n", encoding="UTF-8")
+            with patch.object(os_linux, "get_profile_file", return_value=profile_file):
+                os_linux.set_environment_variable("QDT_TEST_ONE", "1")
+                os_linux.set_environment_variable("QDT_TEST_TWO", "2")
+                # changing a value removes then writes the line again
+                os_linux.set_environment_variable("QDT_TEST_ONE", "one")
+
+                self.assertTrue(os_linux.delete_environment_variable("QDT_TEST_TWO"))
+                self.assertEqual(
+                    profile_file.read_text(encoding="UTF-8").split(),
+                    [
+                        "#",
+                        "user",
+                        "line",
+                        *os_linux.qdt_block_comment_start.split(),
+                        "export",
+                        "QDT_TEST_ONE=one",
+                        *os_linux.qdt_block_comment_end.split(),
+                    ],
+                )
+
+                self.assertTrue(os_linux.delete_environment_variable("QDT_TEST_ONE"))
+                self.assertEqual(
+                    profile_file.read_text(encoding="UTF-8").strip(), "# user line"
+                )
+                # nothing to remove
+                self.assertTrue(os_linux.delete_environment_variable("QDT_TEST_ONE"))
+                self.assertEqual(
+                    profile_file.read_text(encoding="UTF-8").strip(), "# user line"
+                )
+
+    def test_set_environment_variable_changes_value_in_scope_file(self):
+        """Changing the value of a system variable doesn't touch the user file."""
+        with tempfile.TemporaryDirectory(prefix="QDT_test_os_linux_") as tmp_dir:
+            profile_files = {
+                "system": Path(tmp_dir, "system_profile"),
+                "user": Path(tmp_dir, ".profile"),
+            }
+            profile_files["system"].write_text("", encoding="UTF-8")
+            profile_files["user"].write_text(
+                "export QDT_TEST_VAR=user\n", encoding="UTF-8"
+            )
+            with patch.object(
+                os_linux,
+                "get_profile_file",
+                side_effect=lambda scope: profile_files[scope],
+            ):
+                os_linux.set_environment_variable("QDT_TEST_VAR", "old", "system")
+                os_linux.set_environment_variable("QDT_TEST_VAR", "new", "system")
+
+            self.assertEqual(
+                profile_files["user"].read_text(encoding="UTF-8"),
+                "export QDT_TEST_VAR=user\n",
+            )
+            self.assertEqual(
+                [
+                    line
+                    for line in profile_files["system"]
+                    .read_text(encoding="UTF-8")
+                    .splitlines()
+                    if line.startswith("export")
+                ],
+                ["export QDT_TEST_VAR=new"],
+            )
+
 
 # ############################################################################
 # ####### Stand-alone run ########

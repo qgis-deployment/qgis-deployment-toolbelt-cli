@@ -168,7 +168,7 @@ def set_environment_variable(
         logger.info(f"Environment variable {envvar_name} already there")
         if get_environment_variable(envvar_name, scope) != envvar_value:
             logger.info("Environment variable value to be changed")
-            delete_environment_variable(envvar_name)
+            delete_environment_variable(envvar_name, scope=scope)
         else:
             logger.info(f"Environment variable already set to {envvar_value}")
             return True
@@ -243,6 +243,9 @@ def delete_environment_variable(
 ) -> bool:
     """Remove environment variable from Linux profile file.
 
+    Every export line of the variable is removed. The QDT block markers are removed
+    only if no other line remains in the block.
+
     Args:
         envvar_name (str): environment variable name (= key) to remove
         scope (str, optional): environment variable scope. Must be "user" or "system",
@@ -259,59 +262,35 @@ def delete_environment_variable(
 
     # start parsing it
     logger.debug(f"Parsing {profile_file}")
-
-    line_begin = f"export {envvar_name}="
-    block_start_found = False
-    block_start_line: int = 0
-    block_end_found = False
-    block_end_line: int = 0
-    line_found = False
-    line_begin_line: int = 0
-
-    # read file content
     with profile_file.open(mode="r", encoding="UTF-8") as file:
         lines = file.readlines()
 
-    # look for block and beginning of line
-    line_number: int = 0
-    for line in lines:
+    export_prefix = f"export {envvar_name}="
+    new_lines = [line for line in lines if not line.strip().startswith(export_prefix)]
+    if len(new_lines) == len(lines):
+        logger.debug(f"Environment variable {envvar_name} not found in {profile_file}")
+        return True
+
+    # remove the QDT blocks left empty
+    block_start: int | None = None
+    empty_blocks: list[tuple[int, int]] = []
+    for line_number, line in enumerate(new_lines):
         if line.strip() == qdt_block_comment_start:
-            block_start_found = True
-            block_start_line = line_number
-        elif line.strip() == qdt_block_comment_end:
-            block_end_found = True
-            block_end_line = line_number
-        elif line_begin in line.strip():
-            line_found = True
-            line_begin_line = line_number
-        # line counter
-        line_number += 1
+            block_start = line_number
+        elif line.strip() == qdt_block_comment_end and block_start is not None:
+            if not any(
+                inner.strip() for inner in new_lines[block_start + 1 : line_number]
+            ):
+                empty_blocks.append((block_start, line_number))
+            block_start = None
+    for block_start, block_end in reversed(empty_blocks):
+        del new_lines[block_start : block_end + 1]
+        logger.debug(f"Empty QDT block removed from {profile_file}")
 
-    # check if block exist
-    all([block_start_found, block_end_found])
-
-    pos = []
-    if line_found:
-        pos.append(line_begin_line)
-        logger.debug(
-            f"Environment variable and key {envvar_name} was found. It will be removed"
-        )
-    if block_start_found:
-        pos.append(block_start_line)
-        logger.debug(
-            f"QDT block start was found for '{envvar_name}'. Block start will be removed."
-        )
-    if block_end_found:
-        pos.append(block_end_line)
-        logger.info(
-            f"QDT block end was found for: '{envvar_name}'. Block end will be removed."
-        )
-
-    new_lines = [lines[i] for i, e in enumerate(lines) if i not in pos]
     with profile_file.open(mode="w", encoding="UTF-8") as file:
         file.writelines(new_lines)
     logger.info(
-        f"QDT block for environment variable '{envvar_name}' has been removed. "
+        f"Environment variable '{envvar_name}' has been removed from {profile_file}. "
         "Shell profile updated."
     )
     return True

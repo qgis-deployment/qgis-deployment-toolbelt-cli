@@ -22,6 +22,7 @@ steps:
       - name: TEST_PYQGIS_STARTUP
         action: add
         value: "~/scripts/qgis_startup.py"
+        value_type: path
         scope: user
       - name: TEST_FAKE_BOOL
         action: add
