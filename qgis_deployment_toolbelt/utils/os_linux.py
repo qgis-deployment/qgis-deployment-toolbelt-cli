@@ -13,6 +13,7 @@ Author: Julien Moura (https://github.com/guts)
 import logging
 import os
 import re
+import shlex
 from configparser import ConfigParser, Error as ConfigParserError
 from functools import lru_cache
 from os import getenv
@@ -40,6 +41,10 @@ bash_user_dot_profile: Path = Path.home().joinpath(".profile")
 qdt_block_comment_start = "# BEGIN QDT MANAGED BLOCK"
 qdt_block_comment_end = "# END QDT MANAGED BLOCK"
 
+
+# name rule of a shell variable in bash
+# see: https://www.gnu.org/software/bash/manual/bash.html#Definitions
+RE_BASH_VARIABLE_NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 
 shell_path_to_names = {
     "bash": ("/bin/bash", "/usr/bin/bash"),
@@ -119,11 +124,12 @@ def get_environment_variable(envvar_name: str, scope: str = "user") -> str | Non
         with profile_file.open(mode="r", encoding="UTF-8") as file:
             lines = file.readlines()
 
-        # look for export line
+        # look for export line, the last one wins as in the shell
         env_value = None
+        export_prefix = f"export {envvar_name}="
         for line in lines:
-            if envvar_name in line.strip():
-                env_value = [item.strip() for item in re.split("=", line)][-1]
+            if line.strip().startswith(export_prefix):
+                env_value = _read_export_value(line.strip()[len(export_prefix) :])
 
         logger.debug(f"Value for environment variable {envvar_name}: {env_value}")
 
@@ -147,6 +153,13 @@ def set_environment_variable(
     Returns:
         bool: True if environment variable correctly set or False if not
     """
+    if not RE_BASH_VARIABLE_NAME.match(envvar_name):
+        logger.error(
+            f"'{envvar_name}' is not a valid name for a shell variable (letters, "
+            "digits and underscores, not starting with a digit). Environment variable "
+            "not set."
+        )
+        return False
 
     if isinstance(envvar_value, bool):
         envvar_value = str(bool(envvar_value)).lower()
@@ -165,7 +178,7 @@ def set_environment_variable(
     if profile_file is not None:
         logger.debug(f"parsing {profile_file}")
 
-        export_line = f"export {envvar_name}={str(envvar_value)}"
+        export_line = f"export {envvar_name}={shlex.quote(str(envvar_value))}"
         block_start_found = False
         block_end_found = False
         block_end_line: int = 0
@@ -302,6 +315,28 @@ def delete_environment_variable(
         "Shell profile updated."
     )
     return True
+
+
+def _read_export_value(raw_value: str) -> str:
+    """Return the value that the shell assigns from the right side of an export line.
+
+    Quotes are removed, as the shell does. For a legacy unquoted value holding spaces,
+    the shell only assigns its first word: that's what is returned, so that the line
+    is detected as different from the expected value and rewritten.
+
+    Args:
+        raw_value (str): text after ``export NAME=``
+
+    Returns:
+        str: value assigned by the shell, the raw text if it can't be parsed
+    """
+    try:
+        words = shlex.split(raw_value)
+    except ValueError:
+        logger.warning(f"Unable to parse the shell value: {raw_value}")
+        return raw_value
+
+    return words[0] if words else ""
 
 
 def refresh_environment() -> bool:
