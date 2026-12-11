@@ -30,7 +30,7 @@
             "type": "string"
         },
         "source": {
-            "description": "Location of profiles. Typically: 'https://github.com/qgis-deployment/qgis-deployment-toolbelt-cli.git' or 'https://raw.githubusercontent.com/qgis-deployment/qgis-deployment-toolbelt-cli/examples/'",
+            "description": "Location of profiles. Typically: 'https://github.com/qgis-deployment/qgis-deployment-toolbelt-cli.git' or 'https://raw.githubusercontent.com/qgis-deployment/qgis-deployment-toolbelt-cli/main/examples/'",
             "pattern": "^(https?|git|file)://",
             "type": "string"
         }
