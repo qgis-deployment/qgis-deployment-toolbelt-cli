@@ -18,7 +18,6 @@ from abc import ABC, abstractmethod
 from functools import cached_property
 from os import getenv
 from pathlib import Path
-from typing import Any
 
 # 3rd party
 from python_rule_engine import RuleEngine
@@ -28,11 +27,6 @@ from qgis_deployment_toolbelt.constants import (
     ENV_VAR_QGIS_VERSION,
     OSConfiguration,
     get_qdt_working_directory,
-)
-from qgis_deployment_toolbelt.exceptions import (
-    JobOptionBadNameError,
-    JobOptionBadValueError,
-    JobOptionBadValueTypeError,
 )
 from qgis_deployment_toolbelt.jobs.options import JobOptions
 from qgis_deployment_toolbelt.profiles.qdt_profile import QdtProfile
@@ -57,20 +51,20 @@ class GenericJob(ABC):
     """Abstract base for QDT jobs.
 
     It provides the shared context (QDT working folders, QGIS profiles folder,
-    operating system configuration, rules context) and helpers to list profiles and
-    validate options. A concrete job must define:
+    operating system configuration, rules context) and helpers to list and filter
+    profiles. A concrete job must define:
 
     - ``ID``, the identifier used in the ``uses`` key of a scenario step;
     - ``OPTIONS``, the options accepted in the ``with`` key: a
       :class:`~qgis_deployment_toolbelt.jobs.options.JobOptions` subclass (pydantic
-      model), which validates them and applies their default values. Jobs not
-      migrated yet define the legacy ``OPTIONS_SCHEMA`` dict instead, checked by
-      :meth:`validate_options`;
+      model), which validates them and applies their default values. For a job
+      whose ``with`` key is a list like manage-env-vars, it is the model of one
+      item;
     - :meth:`run`, called by the deployment command once the job is instantiated.
 
-    ``ID`` is declared as an abstract property so that a plain class attribute in
-    the subclass implements it. A job declaring neither ``OPTIONS`` nor
-    ``OPTIONS_SCHEMA`` can't be instantiated.
+    ``ID`` and ``OPTIONS`` are declared as abstract properties so that a plain class
+    attribute in the subclass implements them: a job missing one of them can't be
+    instantiated.
 
     Example:
         .. code-block:: python
@@ -83,7 +77,7 @@ class GenericJob(ABC):
                 ID: str = "example-job"
                 OPTIONS = ExampleOptions
 
-                def __init__(self, options: dict) -> None:
+                def __init__(self, options: dict | None) -> None:
                     super().__init__()
                     self.options = ExampleOptions.from_dict(options, job_id=self.ID)
 
@@ -98,17 +92,7 @@ class GenericJob(ABC):
     RULES_FILTER_CACHE: dict[str, bool | None] = {}
 
     def __init__(self) -> None:
-        """Object instanciation.
-
-        Raises:
-            TypeError: if the job declares neither ``OPTIONS`` nor ``OPTIONS_SCHEMA``
-        """
-        if self.OPTIONS is None and self.OPTIONS_SCHEMA is None:
-            raise TypeError(
-                f"{type(self).__name__} must define OPTIONS (or the legacy "
-                "OPTIONS_SCHEMA)."
-            )
-
+        """Object instanciation."""
         # QDT rules context
         only_prefixed_variables = str2bool(
             getenv("QDT_RULES_ONLY_PREFIXED_VARIABLES", "true")
@@ -183,12 +167,13 @@ class GenericJob(ABC):
         """Job identifier, used in the ``uses`` key of a scenario step."""
         raise NotImplementedError(f"{type(self).__name__} must define ID.")
 
-    #: Options accepted in the ``with`` key of a scenario step, validated with
-    #: ``OPTIONS.from_dict``. Replaces ``OPTIONS_SCHEMA``, being migrated job by job.
-    OPTIONS: type[JobOptions] | None = None
-
-    #: legacy declaration of the options, validated by :meth:`validate_options`.
-    OPTIONS_SCHEMA: dict[str, dict[str, Any]] | None = None
+    @property
+    @abstractmethod
+    def OPTIONS(self) -> type[JobOptions]:  # noqa: N802
+        """Options accepted in the ``with`` key of a scenario step, validated with
+        ``OPTIONS.from_dict``. For a job whose ``with`` key is a list, model of one
+        item."""
+        raise NotImplementedError(f"{type(self).__name__} must define OPTIONS.")
 
     @abstractmethod
     def run(self) -> CleanupReport | None:
@@ -591,90 +576,6 @@ class GenericJob(ABC):
             f"conditions: {len(results)}/{len(profile.rules)} rule(s) matched."
         )
         return False
-
-    def validate_options(self, options: dict[str, Any]) -> dict[str, Any]:
-        """Validate job options against ``OPTIONS_SCHEMA``.
-
-        Args:
-            options (dict[str, Any]): options to validate
-
-        Raises:
-            JobOptionBadNameError: if an option name is not in the schema
-            JobOptionBadValueError: if an option value fails its condition
-            JobOptionBadValueTypeError: if an option value has the wrong type
-            TypeError: if options is not a dict or if the job declares no
-                ``OPTIONS_SCHEMA`` (jobs declaring ``OPTIONS`` use
-                ``OPTIONS.from_dict``)
-
-        Returns:
-            dict[str, Any]: unchanged when all checks pass
-        """
-        if self.OPTIONS_SCHEMA is None:
-            raise TypeError(
-                f"{type(self).__name__} declares no OPTIONS_SCHEMA: validate its "
-                "options with OPTIONS.from_dict."
-            )
-        if not isinstance(options, dict):
-            raise TypeError(f"Options to validate must be a dict, not {type(options)}.")
-
-        for option_name, option_value in options.items():
-            if option_name not in self.OPTIONS_SCHEMA:
-                raise JobOptionBadNameError(
-                    job_id=self.ID,
-                    bad_option_name=option_name,
-                    expected_options_names=self.OPTIONS_SCHEMA.keys(),
-                )
-
-            option_def: dict[str, Any] = self.OPTIONS_SCHEMA[option_name]
-
-            # check value type
-            if not isinstance(option_value, option_def["type"]):
-                raise JobOptionBadValueTypeError(
-                    job_id=self.ID,
-                    bad_option_name=option_name,
-                    bad_option_value=option_value,
-                    expected_option_type=option_def["type"],
-                )
-
-            # check value condition
-            option_condition: str | None = option_def.get("condition")
-            option_possible_values: tuple[str, ...] | None = option_def.get(
-                "possible_values"
-            )
-            # check if the value starts with a specific string
-            if option_condition == "startswith" and not option_value.startswith(
-                option_possible_values
-            ):
-                raise JobOptionBadValueError(
-                    job_id=self.ID,
-                    bad_option_name=option_name,
-                    bad_option_value=option_value,
-                    condition="startswith",
-                    accepted_values=option_possible_values,
-                )
-            # check if the value is in a closed set of possible values
-            elif (
-                option_condition == "in" and option_value not in option_possible_values
-            ):
-                raise JobOptionBadValueError(
-                    job_id=self.ID,
-                    bad_option_name=option_name,
-                    bad_option_value=option_value,
-                    condition="in",
-                    accepted_values=option_def.get("possible_values"),
-                )
-            # check if all values are in a closed set of possible values
-            elif option_condition == "all_in":
-                if not all(item in option_possible_values for item in option_value):
-                    raise JobOptionBadValueError(
-                        job_id=self.ID,
-                        bad_option_name=option_name,
-                        bad_option_value=option_value,
-                        condition="all_in",
-                        accepted_values=option_def.get("possible_values"),
-                    )
-
-        return options
 
     # -- Utils
     def _ensure_folder_exists(

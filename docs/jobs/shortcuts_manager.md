@@ -58,20 +58,31 @@ See below for the suboptions.
 
 #### additional_arguments
 
-Arguments to pass to QGIS executable. To know what it's possible run `qgis --help` in a terminal.
+Arguments to pass to QGIS executable, as a list of strings. To know what it's possible run `qgis --help` in a terminal.
 
 #### desktop
 
 If true, create a desktop shortcut.
 
+Default: `false`
+
 #### icon
 
 Filename of the icon to use for the shortcut. The path is relative to the profile folder.
-If not set, the defaut QGIS icon is used instead.
+
+The icon is looked for in this order:
+
+1. the `icon` set in the `profile.json` of the profile, if the file exists: it takes precedence over this option;
+2. this option, searched in the installed profile folder and its subfolders;
+3. this option, relative to the folder QDT is launched from.
+
+If no icon is found, the defaut QGIS icon is used instead.
 
 #### label
 
 Text to display on the shortcut.
+
+**Required**.
 
 #### profile
 
@@ -82,9 +93,13 @@ The shortcut is not created if:
 - the profile is not installed in the QGIS profiles folder
 - the profile name contains one of the following characters: `"`, `` ` ``, `$`, `\`, `%`.
 
+**Required**.
+
 #### start_menu
 
-If true, create a desktop in start menu.
+If true, create a shortcut in start menu.
+
+Default: `true`
 
 ----
 

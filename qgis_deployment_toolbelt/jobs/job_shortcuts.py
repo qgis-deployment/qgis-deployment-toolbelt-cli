@@ -14,7 +14,7 @@ Author: Julien Moura (https://github.com/guts)
 import logging
 from pathlib import Path
 from sys import platform as opersys
-from typing import get_args
+from typing import Literal, get_args
 
 # package
 from qgis_deployment_toolbelt.__about__ import __version__
@@ -24,6 +24,7 @@ from qgis_deployment_toolbelt.constants import (
     ShortcutLocation,
 )
 from qgis_deployment_toolbelt.jobs.generic_job import GenericJob
+from qgis_deployment_toolbelt.jobs.options import JobOptions
 from qgis_deployment_toolbelt.profiles.qdt_profile import QdtProfile
 from qgis_deployment_toolbelt.shortcuts.manifest import (
     _add_shortcut_to_manifest,
@@ -46,86 +47,63 @@ logger = logging.getLogger(__name__)
 # ##################################
 
 
+class ShortcutOptions(JobOptions):
+    """Options of one shortcut, item of the ``include`` option of the
+    shortcuts-manager job."""
+
+    #: arguments to pass to the QGIS executable, after the profile one. A str is
+    #: split on spaces.
+    additional_arguments: list[str] | str | None = None
+    #: create a desktop shortcut
+    desktop: bool = False
+    #: icon filename, relative to the profile folder
+    icon: str | None = None
+    #: name of the shortcut
+    label: str
+    #: name of the profile to open with the shortcut
+    profile: str
+    #: deprecated and not used: the QGIS executable comes from the QDT settings
+    qgis_path: str | None = None
+    #: create a shortcut in the start menu
+    start_menu: bool = True
+
+
+class ShortcutsManagerOptions(JobOptions):
+    """Options of the shortcuts-manager job."""
+
+    #: what to do with the shortcuts. 'create' and 'create_or_restore' do the same,
+    #: 'remove' is not implemented.
+    action: Literal["create", "create_or_restore", "remove"] = "create_or_restore"
+    #: shortcuts to create
+    include: list[ShortcutOptions] = []
+
+
 class JobShortcutsManager(GenericJob):
     """Job to create or remove shortcuts on end-user machine."""
 
+    # inherited
     ID: str = "shortcuts-manager"
-    OPTIONS_SCHEMA: dict = {
-        "action": {
-            "type": str,
-            "required": False,
-            "default": "create_or_restore",
-            "possible_values": ("create", "create_or_restore", "remove"),
-            "condition": "in",
-        },
-        "include": {
-            "type": (list, str),
-            "required": False,
-            "default": None,
-            "possible_values": None,
-            "condition": None,
-            "sub_options": {
-                "additional_arguments": {
-                    "type": list[str] | str,
-                    "required": False,
-                    "default": None,
-                    "possible_values": None,
-                    "condition": None,
-                },
-                "desktop": {
-                    "type": bool,
-                    "required": False,
-                    "default": False,
-                    "possible_values": None,
-                    "condition": None,
-                },
-                "icon": {
-                    "type": str,
-                    "required": False,
-                    "default": None,
-                    "possible_values": None,
-                    "condition": None,
-                },
-                "label": {
-                    "type": str,
-                    "required": False,
-                    "default": "QGIS",
-                    "possible_values": None,
-                    "condition": None,
-                },
-                "profile": {
-                    "type": str,
-                    "required": True,
-                    "default": None,
-                    "possible_values": None,
-                    "condition": None,
-                },
-                "start_menu": {
-                    "type": bool,
-                    "required": False,
-                    "default": True,
-                    "possible_values": None,
-                    "condition": None,
-                },
-            },
-        },
-    }
+
+    # custom
+    OPTIONS = ShortcutsManagerOptions
     SHORTCUTS_CREATED: list = []
     SHORTCUTS_REMOVED: list = []
 
-    def __init__(self, options: dict) -> None:
+    def __init__(self, options: dict | None) -> None:
         """Instantiate the class.
 
-        :param dict options: profiles source (remote, can be a local network) and
-            destination (local).
+        Args:
+            options (dict | None): options set in the ``with`` key of the scenario
+                step, see ShortcutsManagerOptions. None (no ``with`` key) means
+                default values.
         """
         super().__init__()
-        self.options: dict = self.validate_options(options)
+        self.options = ShortcutsManagerOptions.from_dict(options, job_id=self.ID)
 
     def run(self) -> None:
         """Execute job logic."""
         # TODO: implement it here or as a scope in the cleanup manager
-        if self.options.get("action") == "remove":
+        if self.options.action == "remove":
             logger.error(
                 f"[Not Implemented] the 'action=remove' option of job '{self.ID}' has no "
                 "effect and could be removed in next versions. Remove it from your "
@@ -140,7 +118,7 @@ class JobShortcutsManager(GenericJob):
             return
 
         # check action
-        if self.options.get("action") in ("create", "create_or_restore"):
+        if self.options.action in ("create", "create_or_restore"):
             # Manifest to keep track of shortcuts managed by QDT
             qdt_managed_shortcuts_manifest_path = (
                 self.os_config.get_qdt_managed_shortcuts_manifest_path()
@@ -150,10 +128,10 @@ class JobShortcutsManager(GenericJob):
             )
             qdt_managed_shortcuts_manifest_changed: bool = False
 
-            for inc_shortcut in self.options.get("include", []):
+            for inc_shortcut in self.options.include:
                 qdt_profile = self.get_matching_profile_from_name(
                     li_profiles=downloaded_profiles,
-                    profile_name=inc_shortcut.get("profile"),
+                    profile_name=inc_shortcut.profile,
                 )
                 if not qdt_profile:
                     continue
@@ -163,7 +141,7 @@ class JobShortcutsManager(GenericJob):
                     logger.info(
                         f"Profile '{qdt_profile.name}' is not installed in "
                         f"{qdt_profile.path_in_qgis}. Shortcut "
-                        f"'{inc_shortcut.get('label')}' is not created."
+                        f"'{inc_shortcut.label}' is not created."
                     )
                     continue
 
@@ -176,21 +154,21 @@ class JobShortcutsManager(GenericJob):
                     logger.error(
                         f"Profile name '{qdt_profile.name}' contains forbidden "
                         f"characters ({' '.join(forbidden_chars)}). Shortcut "
-                        f"'{inc_shortcut.get('label')}' is not created."
+                        f"'{inc_shortcut.label}' is not created."
                     )
                     continue
 
                 # instanciate shortcut
                 shortcut = ApplicationShortcut(
-                    name=inc_shortcut.get("label"),
+                    name=inc_shortcut.label,
                     exec_path=self.os_config.get_qgis_bin_path(),
                     description=f"{QDT_SHORTCUT_DESCRIPTION_PREFIX} {__version__}",
                     icon_path=self._get_icon_path(
-                        profile=qdt_profile, icon_filename=inc_shortcut.get("profile")
+                        profile=qdt_profile, icon_filename=inc_shortcut.icon
                     ),
                     exec_arguments=self._get_arguments_ready(
-                        inc_shortcut.get("profile"),
-                        inc_shortcut.get("additional_arguments"),
+                        inc_shortcut.profile,
+                        inc_shortcut.additional_arguments,
                     ),
                     work_dir=qdt_profile.path_in_qgis,
                 )
@@ -198,8 +176,8 @@ class JobShortcutsManager(GenericJob):
                 for location, shortcut_path in zip(
                     get_args(ShortcutLocation),
                     shortcut.create(
-                        desktop=inc_shortcut.get("desktop", False),
-                        start_menu=inc_shortcut.get("start_menu", True),
+                        desktop=inc_shortcut.desktop,
+                        start_menu=inc_shortcut.start_menu,
                     ),
                     strict=False,
                 ):
@@ -273,7 +251,9 @@ class JobShortcutsManager(GenericJob):
 
         return icon_path
 
-    def _get_icon_path(self, profile: QdtProfile, icon_filename: str) -> Path | None:
+    def _get_icon_path(
+        self, profile: QdtProfile, icon_filename: str | None
+    ) -> Path | None:
         """Get icon path to use with the shortcut. Looking for:
 
             1. checks if an icon key has been specified in the profile.json file and
@@ -285,7 +265,8 @@ class JobShortcutsManager(GenericJob):
 
         Args:
             profile (QdtProfile): QGIS profile object
-            icon_filename (str): icon path as mentioned into the scenario file
+            icon_filename (str | None): icon path as mentioned into the scenario
+                file, None if not set
 
         Returns:
             Path: icon path as Path if str or Path, else None

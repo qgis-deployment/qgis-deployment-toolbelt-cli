@@ -14,11 +14,13 @@ Author: Julien Moura (https://github.com/guts)
 # Standard library
 import logging
 from pathlib import Path
+from typing import Literal
 
 # package
 from qgis_deployment_toolbelt.constants import QGIS_PROFILE_CUSTOMIZATION_XML_FILENAME
 from qgis_deployment_toolbelt.exceptions import SplashScreenBadDimensionsError
 from qgis_deployment_toolbelt.jobs.generic_job import GenericJob
+from qgis_deployment_toolbelt.jobs.options import JobOptions
 from qgis_deployment_toolbelt.profiles.qdt_profile import QdtProfile
 from qgis_deployment_toolbelt.profiles.qgis_customization_xml_handler import (
     QgisCustomizationXmlHelper,
@@ -40,39 +42,35 @@ logger = logging.getLogger(__name__)
 # ##################################
 
 
+class SplashScreenManagerOptions(JobOptions):
+    """Options of the splash-screen-manager job."""
+
+    #: what to do with the splash screen
+    action: Literal["create", "create_or_restore", "remove"] = "create_or_restore"
+    #: raise an error if the image dimensions don't comply with QGIS recommendations
+    strict: bool = False
+
+
 class JobSplashScreenManager(GenericJob):
     """
     Job to set-up splash screen for QGIS profile.
     """
 
     ID: str = "splash-screen-manager"
-    OPTIONS_SCHEMA: dict = {
-        "action": {
-            "type": str,
-            "required": False,
-            "default": "create_or_restore",
-            "possible_values": ("create", "create_or_restore", "remove"),
-            "condition": "in",
-        },
-        "strict": {
-            "type": bool,
-            "required": False,
-            "default": False,
-            "possible_values": None,
-            "condition": None,
-        },
-    }
+    OPTIONS = SplashScreenManagerOptions
     DEFAULT_SPLASH_FILEPATH: str = "images/splash.png"
     SPLASH_FILENAME: str = "splash.png"
 
-    def __init__(self, options: dict) -> None:
+    def __init__(self, options: dict | None) -> None:
         """Instantiate the class.
 
         Args:
-            options (dict): dictionary of options.
+            options (dict | None): options set in the ``with`` key of the scenario
+                step, see SplashScreenManagerOptions. None (no ``with`` key) means
+                default values.
         """
         super().__init__()
-        self.options: dict = self.validate_options(options)
+        self.options = SplashScreenManagerOptions.from_dict(options, job_id=self.ID)
 
     def run(self) -> None:
         """Execute job logic."""
@@ -100,11 +98,11 @@ class JobSplashScreenManager(GenericJob):
                     ini_type="profile_settings",
                 )
 
-            if self.options.get("action") == "remove":
+            if self.options.action == "remove":
                 self.set_customization_splash_screen(
                     qini_helper=qini_helper_installed, switch=False
                 )
-            elif self.options.get("action") in ("create", "create_or_restore"):
+            elif self.options.action in ("create", "create_or_restore"):
                 # default absolute splash screen path
                 installed_splash_screen_filepath = (
                     profile_downloaded.path_in_qgis / self.DEFAULT_SPLASH_FILEPATH
@@ -169,7 +167,7 @@ class JobSplashScreenManager(GenericJob):
                         image_filepath=installed_splash_screen_filepath,
                         profile_name=profile_installed.name,
                     )
-                    if self.options.get("strict") is True:
+                    if self.options.strict:
                         raise err
                     else:
                         logger.info(err.message)

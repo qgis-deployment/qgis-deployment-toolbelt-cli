@@ -24,6 +24,7 @@ steps:
       - name: PYQGIS_STARTUP
         action: "add"
         value: "~/scripts/qgis_startup.py"
+        value_type: path
         scope: "user"
 
   - name: Download profiles from remote git repository

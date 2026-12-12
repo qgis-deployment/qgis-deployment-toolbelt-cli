@@ -34,10 +34,10 @@ steps:
         - "/usr/bin/qgis"
       if_not_found: warning
 
-  - name: Download profiles from remote git repository
+  - name: Download profiles using HTTP
     uses: qprofiles-downloader
     with:
-      source: https://raw.githubusercontent.com/qgis-deployment/qgis-deployment-toolbelt-cli/examples/
+      source: https://raw.githubusercontent.com/qgis-deployment/qgis-deployment-toolbelt-cli/main/examples/
       protocol: http
 
   - name: Synchronize downloaded profiles with installed ones

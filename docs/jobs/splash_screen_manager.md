@@ -27,7 +27,7 @@ Tell the job what to do with splash screens:
 Possible_values:
 
 - `create`: add splash screen if not set
-- `create_or_restore`: add splash screen if not set and replace eventual existing one
+- `create_or_restore` (_default_): add splash screen if not set and replace eventual existing one
 - `remove`: remove splash screen
 
 ### strict
@@ -38,6 +38,8 @@ Possible values:
 
 - `true`: fail if the image dimensions does not comply with QGIS recomendations.
 - `false`: do not fail if the image dimensions does not comply with QGIS recomendations. A warning is logged.
+
+Default: `false`
 
 ----
 

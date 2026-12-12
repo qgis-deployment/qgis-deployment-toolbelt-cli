@@ -11,6 +11,8 @@ Usage from the repo root folder:
 """
 
 # standard library
+import shutil
+import subprocess
 import tempfile
 import unittest
 from os import environ
@@ -132,6 +134,178 @@ class TestUtilsLinux(unittest.TestCase):
             self.assertLogs("qgis_deployment_toolbelt.utils.os_linux", level="DEBUG"),
         ):
             self.assertEqual(os_linux.get_xdg_data_home(), default)
+
+    # -- Environment variables in the shell profile ---------------------------------
+    ENV_VALUES = (
+        "/home/jdoe/Mes Documents/QGIS",
+        "it's",
+        "$HOME `id`; echo injected",
+        "simple",
+        "",
+    )
+
+    def test_set_environment_variable_value_read_by_shell(self):
+        """The value written in the profile file is the one the shell assigns."""
+        with tempfile.TemporaryDirectory(prefix="QDT_test_os_linux_") as tmp_dir:
+            profile_file = Path(tmp_dir, ".profile")
+            for value in self.ENV_VALUES:
+                profile_file.write_text("", encoding="UTF-8")
+                with (
+                    self.subTest(value=value),
+                    patch.object(
+                        os_linux, "get_profile_file", return_value=profile_file
+                    ),
+                ):
+                    self.assertTrue(
+                        os_linux.set_environment_variable("QDT_TEST_VAR", value)
+                    )
+                    self.assertEqual(
+                        os_linux.get_environment_variable("QDT_TEST_VAR"), value
+                    )
+                    # read by a POSIX shell
+                    if shutil.which("sh"):
+                        shell_value = subprocess.run(  # noqa: S603
+                            [
+                                "sh",
+                                "-c",
+                                f'. "{profile_file}"; printf %s "$QDT_TEST_VAR"',
+                            ],
+                            capture_output=True,
+                            check=True,
+                            text=True,
+                        )
+                        self.assertEqual(shell_value.stdout, value)
+                        self.assertEqual(shell_value.stderr, "")
+
+    def test_set_environment_variable_rewrites_once(self):
+        """Setting a variable again doesn't duplicate its line, and a legacy unquoted
+        line with spaces is rewritten."""
+        value = "/home/jdoe/Mes Documents/QGIS"
+        with tempfile.TemporaryDirectory(prefix="QDT_test_os_linux_") as tmp_dir:
+            profile_file = Path(tmp_dir, ".profile")
+            profile_file.write_text(
+                f"{os_linux.qdt_block_comment_start}\n"
+                f"export QDT_TEST_VAR={value}\n"
+                f"{os_linux.qdt_block_comment_end}\n",
+                encoding="UTF-8",
+            )
+            with patch.object(os_linux, "get_profile_file", return_value=profile_file):
+                # the shell only assigns the first word of the legacy line
+                self.assertEqual(
+                    os_linux.get_environment_variable("QDT_TEST_VAR"),
+                    "/home/jdoe/Mes",
+                )
+                for _ in range(2):
+                    os_linux.set_environment_variable("QDT_TEST_VAR", value)
+
+            export_lines = [
+                line
+                for line in profile_file.read_text(encoding="UTF-8").splitlines()
+                if line.startswith("export QDT_TEST_VAR=")
+            ]
+            self.assertEqual(export_lines, ["export QDT_TEST_VAR='" + value + "'"])
+
+    def test_get_environment_variable_exact_name(self):
+        """Only the export line of the variable is read, not a line that contains
+        its name."""
+        with tempfile.TemporaryDirectory(prefix="QDT_test_os_linux_") as tmp_dir:
+            profile_file = Path(tmp_dir, ".profile")
+            profile_file.write_text(
+                "export QDT_TEST_VAR=right\n"
+                "export QDT_TEST_VAR_OTHER=wrong\n"
+                "# QDT_TEST_VAR=comment\n",
+                encoding="UTF-8",
+            )
+            with patch.object(os_linux, "get_profile_file", return_value=profile_file):
+                self.assertEqual(
+                    os_linux.get_environment_variable("QDT_TEST_VAR"), "right"
+                )
+                self.assertIsNone(os_linux.get_environment_variable("QDT_TEST"))
+
+    def test_set_environment_variable_bad_name(self):
+        """A name refused by the shell is not written."""
+        with tempfile.TemporaryDirectory(prefix="QDT_test_os_linux_") as tmp_dir:
+            profile_file = Path(tmp_dir, ".profile")
+            profile_file.write_text("", encoding="UTF-8")
+            for name in ("ProgramFiles(x86)", "1QDT", "QDT-VAR", "QDT VAR"):
+                with (
+                    self.subTest(name=name),
+                    patch.object(
+                        os_linux, "get_profile_file", return_value=profile_file
+                    ),
+                ):
+                    self.assertFalse(os_linux.set_environment_variable(name, "x"))
+                    self.assertEqual(profile_file.read_text(encoding="UTF-8"), "")
+
+    def test_delete_environment_variable_keeps_others(self):
+        """Removing a variable keeps the other variables of the QDT block, and the
+        block is removed with its last variable."""
+        with tempfile.TemporaryDirectory(prefix="QDT_test_os_linux_") as tmp_dir:
+            profile_file = Path(tmp_dir, ".profile")
+            profile_file.write_text("# user line\n", encoding="UTF-8")
+            with patch.object(os_linux, "get_profile_file", return_value=profile_file):
+                os_linux.set_environment_variable("QDT_TEST_ONE", "1")
+                os_linux.set_environment_variable("QDT_TEST_TWO", "2")
+                # changing a value removes then writes the line again
+                os_linux.set_environment_variable("QDT_TEST_ONE", "one")
+
+                self.assertTrue(os_linux.delete_environment_variable("QDT_TEST_TWO"))
+                self.assertEqual(
+                    profile_file.read_text(encoding="UTF-8").split(),
+                    [
+                        "#",
+                        "user",
+                        "line",
+                        *os_linux.qdt_block_comment_start.split(),
+                        "export",
+                        "QDT_TEST_ONE=one",
+                        *os_linux.qdt_block_comment_end.split(),
+                    ],
+                )
+
+                self.assertTrue(os_linux.delete_environment_variable("QDT_TEST_ONE"))
+                self.assertEqual(
+                    profile_file.read_text(encoding="UTF-8").strip(), "# user line"
+                )
+                # nothing to remove
+                self.assertTrue(os_linux.delete_environment_variable("QDT_TEST_ONE"))
+                self.assertEqual(
+                    profile_file.read_text(encoding="UTF-8").strip(), "# user line"
+                )
+
+    def test_set_environment_variable_changes_value_in_scope_file(self):
+        """Changing the value of a system variable doesn't touch the user file."""
+        with tempfile.TemporaryDirectory(prefix="QDT_test_os_linux_") as tmp_dir:
+            profile_files = {
+                "system": Path(tmp_dir, "system_profile"),
+                "user": Path(tmp_dir, ".profile"),
+            }
+            profile_files["system"].write_text("", encoding="UTF-8")
+            profile_files["user"].write_text(
+                "export QDT_TEST_VAR=user\n", encoding="UTF-8"
+            )
+            with patch.object(
+                os_linux,
+                "get_profile_file",
+                side_effect=lambda scope: profile_files[scope],
+            ):
+                os_linux.set_environment_variable("QDT_TEST_VAR", "old", "system")
+                os_linux.set_environment_variable("QDT_TEST_VAR", "new", "system")
+
+            self.assertEqual(
+                profile_files["user"].read_text(encoding="UTF-8"),
+                "export QDT_TEST_VAR=user\n",
+            )
+            self.assertEqual(
+                [
+                    line
+                    for line in profile_files["system"]
+                    .read_text(encoding="UTF-8")
+                    .splitlines()
+                    if line.startswith("export")
+                ],
+                ["export QDT_TEST_VAR=new"],
+            )
 
 
 # ############################################################################

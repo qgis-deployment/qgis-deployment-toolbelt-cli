@@ -24,12 +24,8 @@ from unittest.mock import patch
 
 # package
 from qgis_deployment_toolbelt.constants import ENV_VAR_QGIS_VERSION
-from qgis_deployment_toolbelt.exceptions import (
-    JobOptionBadNameError,
-    JobOptionBadValueError,
-    JobOptionBadValueTypeError,
-)
 from qgis_deployment_toolbelt.jobs.generic_job import GenericJob
+from qgis_deployment_toolbelt.jobs.options import JobOptions
 from qgis_deployment_toolbelt.profiles.qdt_profile import QdtProfile
 
 
@@ -42,33 +38,7 @@ class JobFixture(GenericJob):
     """Minimal concrete job used to test the abstract base class."""
 
     ID: str = "job-test-fixture"
-    OPTIONS_SCHEMA: dict = {
-        "option_one": {
-            "type": str,
-            "required": True,
-            "default": "git",
-            "condition": "startswith",
-            "possible_values": ("git", "http"),
-        },
-        "option_two": {
-            "type": (bool, int, str),
-            "required": False,
-            "condition": "in",
-            "possible_values": ("test", "fixture"),
-        },
-        "option_three": {
-            "type": (bool, int, str),
-            "required": False,
-            "condition": None,
-            "possible_values": None,
-        },
-        "option_four": {
-            "type": list,
-            "required": False,
-            "condition": "all_in",
-            "possible_values": ("plugins_cache", "plugins_installed"),
-        },
-    }
+    OPTIONS = JobOptions
 
     def run(self) -> None:
         """No-op implementation of the abstract method."""
@@ -91,8 +61,8 @@ class TestJobGeneric(unittest.TestCase):
         class JobWithoutId(JobFixture):
             ID = GenericJob.ID
 
-        class JobWithoutOptionsSchema(JobFixture):
-            OPTIONS_SCHEMA = GenericJob.OPTIONS_SCHEMA
+        class JobWithoutOptions(JobFixture):
+            OPTIONS = GenericJob.OPTIONS
 
         class JobWithoutRun(JobFixture):
             run = GenericJob.run
@@ -100,7 +70,7 @@ class TestJobGeneric(unittest.TestCase):
         for job_class in (
             GenericJob,
             JobWithoutId,
-            JobWithoutOptionsSchema,
+            JobWithoutOptions,
             JobWithoutRun,
         ):
             with self.subTest(job=job_class.__name__), self.assertRaises(TypeError):
@@ -110,6 +80,7 @@ class TestJobGeneric(unittest.TestCase):
         """Abstract members fail loudly when reached through super()."""
         for member in (
             GenericJob.ID.fget,
+            GenericJob.OPTIONS.fget,
             GenericJob.run,
         ):
             with (
@@ -456,67 +427,3 @@ class TestJobGeneric(unittest.TestCase):
                 filtered_profiles, "qdt_test_profile_minimal_not_found"
             )
             self.assertIsNone(matching_profile)
-
-    def test_validate_options_bad_input_type(self):
-        """Test validate_options method"""
-
-        # Options must be a dictionary
-        with self.assertRaises(TypeError):
-            self.generic_job.validate_options(options="options_test")
-        with self.assertRaises(TypeError):
-            self.generic_job.validate_options(options=["options_test"])
-
-    def test_validate_options_bad_name(self):
-        """Test validate_options method"""
-        # bad option name
-        bad_option_name = {
-            "option_one": "http://fake.url",
-            "option_two": "test",
-            "bad_option_name": "git",
-        }
-
-        with self.assertRaises(JobOptionBadNameError):
-            self.generic_job.validate_options(bad_option_name)
-
-    def test_validate_options_bad_condition_in(self):
-        """Test validate_options method"""
-        # bad value condition
-        bad_options_scope = {
-            "option_one": "https://fake.url",
-            "option_two": "bad-value-not-in-possibles",
-        }
-
-        with self.assertRaises(JobOptionBadValueError):
-            self.generic_job.validate_options(bad_options_scope)
-
-    def test_validate_options_bad_condition_startswith(self):
-        """Test validate_options method"""
-        # bad value condition
-        bad_options_scope = {
-            "option_one": "bad-startswith",
-            "option_two": "user",
-        }
-
-        with self.assertRaises(JobOptionBadValueError):
-            self.generic_job.validate_options(bad_options_scope)
-
-    def test_validate_options_bad_type(self):
-        """Test validate_options method"""
-        # bad value type
-        bad_options = {
-            "option_one": True,
-            "option_two": "user",
-        }
-
-        with self.assertRaises(JobOptionBadValueTypeError):
-            self.generic_job.validate_options(bad_options)
-
-    def test_validate_options_bad_condition_all_in(self):
-        """Test validate_options method with list values bound to a closed set."""
-        bad_options_scope = {
-            "option_one": "https://blog.geotribu.net",
-            "option_four": ["plugins_cache", "wrong_scope"],
-        }
-
-        with self.assertRaises(JobOptionBadValueError):
-            self.generic_job.validate_options(bad_options_scope)
