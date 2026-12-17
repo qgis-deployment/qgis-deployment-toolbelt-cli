@@ -8,12 +8,22 @@
         "action": {
             "default": "create_or_restore",
             "description": "Which action to perform with splash screen.",
-            "enum": [
-                "create",
-                "create_or_restore",
-                "remove"
-            ],
-            "type": "string"
+            "type": "string",
+            "anyOf": [
+                {
+                    "const": "create_or_restore",
+                    "description": "Set the splash screen, replacing an existing one."
+                },
+                {
+                    "const": "remove",
+                    "description": "Remove the splash screen."
+                },
+                {
+                    "const": "create",
+                    "deprecated": true,
+                    "description": "Deprecated: does the same as 'create_or_restore', use it instead."
+                }
+            ]
         },
         "strict": {
             "default": false,

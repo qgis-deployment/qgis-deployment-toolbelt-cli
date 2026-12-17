@@ -56,6 +56,20 @@ class TestJobSplashScreen(unittest.TestCase):
                 self.assertEqual(job.options.action, action)
                 self.assertTrue(job.options.strict)
 
+    def test_options_deprecated_create(self):
+        """The 'create' action is still accepted, with a deprecation warning."""
+        with self.assertLogs(
+            "qgis_deployment_toolbelt.jobs.options", level="WARNING"
+        ) as logs:
+            job = JobSplashScreenManager(options={"action": "create"})
+
+        self.assertEqual(job.options.action, "create")
+        self.assertIn("'create'", logs.output[0])
+        self.assertIn("splash-screen-manager", logs.output[0])
+
+        with self.assertNoLogs("qgis_deployment_toolbelt.jobs.options"):
+            JobSplashScreenManager(options={"action": "create_or_restore"})
+
     def test_options_invalid(self):
         """Invalid options raise the QDT errors."""
         cases = (
