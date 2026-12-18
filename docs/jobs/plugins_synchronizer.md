@@ -40,11 +40,11 @@ Possible_values:
 
 ### source
 
-Where to find plugins zip files.
+Folder where to find plugins zip files. Useful to install plugins from a local network without relying on the job `plugins-downloader`.
 
-Possible_values: a valid path to an existing folder
+Possible_values: a path to an existing folder. `~` and environment variables (`$VAR`, and `%VAR%` on Windows) are expanded. If the folder doesn't exist, a warning is logged and the plugins are not installed.
 
-Default: `~/.cache/qgis-deployment-toolbelt/plugins`
+Default: the `plugins` subfolder of the QDT working folder (`~/.cache/qgis-deployment-toolbelt/plugins` by default), where the plugins downloader stores the archives.
 
 ----
 

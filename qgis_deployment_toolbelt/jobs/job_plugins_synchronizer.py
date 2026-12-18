@@ -13,6 +13,7 @@ Author: Julien Moura (https://github.com/guts)
 
 # Standard library
 import logging
+from os.path import expandvars
 from pathlib import Path
 from shutil import ReadError, unpack_archive
 from typing import Literal
@@ -56,7 +57,8 @@ class PluginsSynchronizerOptions(JobOptions):
     #: which profile.json files list the plugins: those of the profiles downloaded
     #: by the running scenario or those of the installed profiles
     profile_ref: Literal["downloaded", "installed"]
-    #: custom path to folder with zipped plugins
+    #: folder holding the plugins archives, as downloaded by qplugins-downloader.
+    #: '~' and environment variables are expanded. None = plugins folder of QDT.
     source: str | None = None
 
 
@@ -86,6 +88,19 @@ class JobPluginsSynchronizer(GenericJob):
             folder_path=self.qdt_plugins_folder, log_label="QDT plugins folder"
         )
         logger.debug(f"QDT plugins folder: {self.qdt_plugins_folder}")
+
+        # where to find the plugins archives
+        self.plugins_archives_folder = self.qdt_plugins_folder
+        if self.options.source:
+            self.plugins_archives_folder = Path(
+                expandvars(self.options.source)
+            ).expanduser()
+            if not self.plugins_archives_folder.is_dir():
+                logger.warning(
+                    f"Plugins source folder {self.plugins_archives_folder} doesn't "
+                    "exist: no plugin archive will be found there."
+                )
+        logger.debug(f"Plugins archives folder: {self.plugins_archives_folder}")
 
         # which profile.json file to use
         if self.options.profile_ref == "installed":
@@ -144,7 +159,8 @@ class JobPluginsSynchronizer(GenericJob):
 
                 # is the plugin downloaded
                 plugin_downloaded_zip_source = (
-                    self.qdt_plugins_folder / f"{expected_plugin.id_with_version}.zip"
+                    self.plugins_archives_folder
+                    / f"{expected_plugin.id_with_version}.zip"
                 )
                 if not plugin_downloaded_zip_source.is_file():
                     logger.warning(
