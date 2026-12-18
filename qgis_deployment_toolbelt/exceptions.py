@@ -154,7 +154,7 @@ class JobOptionMissingError(QdtError, KeyError):
 
 
 class SplashScreenBadDimensionsError(QdtError):
-    """When splash screen image does not comply with recomended dimensions."""
+    """When splash screen image does not comply with recommended dimensions."""
 
     def __init__(self, image_filepath: Path, profile_name: str | None = None):
         """Initialization method.
@@ -164,10 +164,10 @@ class SplashScreenBadDimensionsError(QdtError):
             profile_name (str, optional): name of profile. Defaults to None.
         """
         self.message = (
-            f"Profile {profile_name} -"
-            f"{image_filepath.resolve()} dimensions "
-            f"{get_image_size(image_filepath=image_filepath)} does not comply with "
-            " dimensions recomended by QGIS for splash screen: 600x300."
+            f"Profile {profile_name} - {image_filepath.resolve()} dimensions "
+            f"{get_image_size(image_filepath=image_filepath)} do not comply with the "
+            "dimensions recommended by QGIS for splash screen: 600x300 (605x305 with "
+            "tolerance margin)."
         )
         super().__init__(self.message)
 

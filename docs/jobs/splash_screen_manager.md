@@ -34,12 +34,12 @@ Possible_values:
 
 ### strict
 
-Check image size against QGIS recomendations: 600x300.
+Check the image size against QGIS recommendations: 600x300 pixels.
 
 Possible values:
 
-- `true`: fail if the image dimensions does not comply with QGIS recomendations.
-- `false`: do not fail if the image dimensions does not comply with QGIS recomendations. A warning is logged.
+- `true`: fail if the image dimensions do not comply with QGIS recommendations.
+- `false`: do not fail if the image dimensions do not comply with QGIS recommendations. An informational message is logged and the splash screen is set anyway.
 
 Default: `false`
 
