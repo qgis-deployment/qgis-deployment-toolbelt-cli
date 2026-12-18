@@ -51,7 +51,6 @@ class TestJobShortcuts(unittest.TestCase):
         for raw_options in ({}, None):
             with self.subTest(options=raw_options):
                 job = JobShortcutsManager(options=raw_options)
-                self.assertEqual(job.options.action, "create_or_restore")
                 self.assertEqual(job.options.include, [])
 
         shortcut = JobShortcutsManager(options={"include": [self.SHORTCUT]}).options
@@ -65,7 +64,6 @@ class TestJobShortcuts(unittest.TestCase):
         """Valid options are kept as set, one item per shortcut."""
         job = JobShortcutsManager(
             options={
-                "action": "create",
                 "include": [
                     {
                         **self.SHORTCUT,
@@ -81,7 +79,6 @@ class TestJobShortcuts(unittest.TestCase):
                 ],
             }
         )
-        self.assertEqual(job.options.action, "create")
         self.assertEqual(len(job.options.include), 3)
         first = job.options.include[0]
         self.assertEqual(first.additional_arguments, ["--noversioncheck"])
@@ -91,6 +88,23 @@ class TestJobShortcuts(unittest.TestCase):
         self.assertEqual(
             job.options.include[1].additional_arguments, "--nologo --noplugins"
         )
+
+    def test_options_deprecated_action(self):
+        """The deprecated action option is accepted with a warning; 'remove' still
+        does nothing, the other values create the shortcuts."""
+        for action in ("create", "create_or_restore", "remove"):
+            with (
+                self.subTest(action=action),
+                self.assertLogs("qgis_deployment_toolbelt.jobs.options", "WARNING"),
+            ):
+                job = JobShortcutsManager(
+                    options={"action": action, "include": [self.SHORTCUT]}
+                )
+            with patch.object(
+                job, "list_downloaded_profiles", return_value=None
+            ) as mock_list:
+                job.run()
+            self.assertEqual(mock_list.called, action != "remove")
 
     def test_options_deprecated_qgis_path(self):
         """The deprecated qgis_path option of a shortcut is accepted with a warning
@@ -247,7 +261,6 @@ class TestJobShortcuts(unittest.TestCase):
         profile.json), otherwise QGIS launches an empty or partial profile."""
         job = JobShortcutsManager(
             options={
-                "action": "create",
                 "include": [{"label": "QGIS - Unit test", "profile": "unit_test"}],
             }
         )
@@ -305,7 +318,6 @@ class TestJobShortcuts(unittest.TestCase):
                 Path(tmp_dir, profile_name, "profile.json").write_text("{}")
                 job = JobShortcutsManager(
                     options={
-                        "action": "create",
                         "include": [{"label": "QGIS", "profile": profile_name}],
                     }
                 )
@@ -340,7 +352,6 @@ class TestJobShortcuts(unittest.TestCase):
         targeted profile folder."""
         job = JobShortcutsManager(
             options={
-                "action": "create",
                 "include": [
                     {
                         "label": "QGIS - Unit test",

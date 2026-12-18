@@ -68,7 +68,6 @@ steps:
   - name: Create shortcuts for profiles
     uses: shortcuts-manager
     with:
-      action: create_or_restore
       include:
         - profile: qdt_demo
           label: "QDT - Demo profile"

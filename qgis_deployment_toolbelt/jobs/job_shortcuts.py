@@ -79,9 +79,14 @@ class ShortcutOptions(JobOptions):
 class ShortcutsManagerOptions(JobOptions):
     """Options of the shortcuts-manager job."""
 
-    #: what to do with the shortcuts. 'create' and 'create_or_restore' do the same,
-    #: 'remove' is not implemented.
-    action: Literal["create", "create_or_restore", "remove"] = "create_or_restore"
+    #: deprecated: shortcuts are always created or restored
+    action: Literal["create", "create_or_restore", "remove"] = Field(
+        default="create_or_restore",
+        deprecated="Shortcuts are always created or restored: remove this option from "
+        "your scenario. To remove the shortcuts of profiles which are not installed "
+        "anymore, use the 'shortcuts_orphans_manifest' or 'shortcuts_orphans_mark' "
+        "scopes of the cleanup-manager job.",
+    )
     #: shortcuts to create
     include: list[ShortcutOptions] = []
 
@@ -108,14 +113,17 @@ class JobShortcutsManager(GenericJob):
         super().__init__()
         self.options = ShortcutsManagerOptions.from_dict(options, job_id=self.ID)
 
+        # check deprecated options
+        self.remove_requested: bool = (
+            options is not None and options.get("action") == "remove"
+        )
+
     def run(self) -> None:
         """Execute job logic."""
-        # TODO: implement it here or as a scope in the cleanup manager
-        if self.options.action == "remove":
+        if self.remove_requested:
             logger.error(
                 f"[Not Implemented] the 'action=remove' option of job '{self.ID}' has no "
-                "effect and could be removed in next versions. Remove it from your "
-                "scenario."
+                "effect: nothing is done. Remove it from your scenario."
             )
             return
 
@@ -125,91 +133,87 @@ class JobShortcutsManager(GenericJob):
             logger.error("No QGIS profile found in the downloaded folder.")
             return
 
-        # check action
-        if self.options.action in ("create", "create_or_restore"):
-            # Manifest to keep track of shortcuts managed by QDT
-            qdt_managed_shortcuts_manifest_path = (
-                self.os_config.get_qdt_managed_shortcuts_manifest_path()
+        # Manifest to keep track of shortcuts managed by QDT
+        qdt_managed_shortcuts_manifest_path = (
+            self.os_config.get_qdt_managed_shortcuts_manifest_path()
+        )
+        qdt_managed_shortcuts_manifest = _read_qdt_managed_shortcuts_manifest(
+            qdt_managed_shortcuts_manifest_path
+        )
+        qdt_managed_shortcuts_manifest_changed: bool = False
+
+        for inc_shortcut in self.options.include:
+            qdt_profile = self.get_matching_profile_from_name(
+                li_profiles=downloaded_profiles,
+                profile_name=inc_shortcut.profile,
             )
-            qdt_managed_shortcuts_manifest = _read_qdt_managed_shortcuts_manifest(
-                qdt_managed_shortcuts_manifest_path
+            if not qdt_profile:
+                continue
+
+            # check if the profile is installed
+            if not qdt_profile.path_in_qgis.joinpath("profile.json").is_file():
+                logger.info(
+                    f"Profile '{qdt_profile.name}' is not installed in "
+                    f"{qdt_profile.path_in_qgis}. Shortcut "
+                    f"'{inc_shortcut.label}' is not created."
+                )
+                continue
+
+            # check if the profile name can be passed to QGIS in a shortcut
+            if forbidden_chars := [
+                char
+                for char in QDT_SHORTCUT_PROFILE_NAME_FORBIDDEN_CHARS
+                if char in qdt_profile.name
+            ]:
+                logger.error(
+                    f"Profile name '{qdt_profile.name}' contains forbidden "
+                    f"characters ({' '.join(forbidden_chars)}). Shortcut "
+                    f"'{inc_shortcut.label}' is not created."
+                )
+                continue
+
+            # instanciate shortcut
+            shortcut = ApplicationShortcut(
+                name=inc_shortcut.label,
+                exec_path=self.os_config.get_qgis_bin_path(),
+                description=f"{QDT_SHORTCUT_DESCRIPTION_PREFIX} {__version__}",
+                icon_path=self._get_icon_path(
+                    profile=qdt_profile, icon_filename=inc_shortcut.icon
+                ),
+                exec_arguments=self._get_arguments_ready(
+                    inc_shortcut.profile,
+                    inc_shortcut.additional_arguments,
+                ),
+                work_dir=qdt_profile.path_in_qgis,
             )
-            qdt_managed_shortcuts_manifest_changed: bool = False
-
-            for inc_shortcut in self.options.include:
-                qdt_profile = self.get_matching_profile_from_name(
-                    li_profiles=downloaded_profiles,
-                    profile_name=inc_shortcut.profile,
-                )
-                if not qdt_profile:
-                    continue
-
-                # check if the profile is installed
-                if not qdt_profile.path_in_qgis.joinpath("profile.json").is_file():
-                    logger.info(
-                        f"Profile '{qdt_profile.name}' is not installed in "
-                        f"{qdt_profile.path_in_qgis}. Shortcut "
-                        f"'{inc_shortcut.label}' is not created."
+            # same order as the paths returned by ApplicationShortcut.create()
+            for location, shortcut_path in zip(
+                get_args(ShortcutLocation),
+                shortcut.create(
+                    desktop=inc_shortcut.desktop,
+                    start_menu=inc_shortcut.start_menu,
+                ),
+                strict=False,
+            ):
+                if isinstance(shortcut_path, Path):
+                    _add_shortcut_to_manifest(
+                        manifest=qdt_managed_shortcuts_manifest,
+                        shortcut_path=shortcut_path,
+                        profile_folder=qdt_profile.path_in_qgis,
+                        location=location,
                     )
-                    continue
+                    qdt_managed_shortcuts_manifest_changed = True
+            logger.info(f"Created shortcut {shortcut.name}")
+            self.SHORTCUTS_CREATED.append(shortcut)
 
-                # check if the profile name can be passed to QGIS in a shortcut
-                if forbidden_chars := [
-                    char
-                    for char in QDT_SHORTCUT_PROFILE_NAME_FORBIDDEN_CHARS
-                    if char in qdt_profile.name
-                ]:
-                    logger.error(
-                        f"Profile name '{qdt_profile.name}' contains forbidden "
-                        f"characters ({' '.join(forbidden_chars)}). Shortcut "
-                        f"'{inc_shortcut.label}' is not created."
-                    )
-                    continue
+        # Manifest of profile's plugins managed by QDT
+        if qdt_managed_shortcuts_manifest_changed:
+            _write_qdt_managed_shortcuts_manifest(
+                manifest_path=qdt_managed_shortcuts_manifest_path,
+                manifest=qdt_managed_shortcuts_manifest,
+            )
 
-                # instanciate shortcut
-                shortcut = ApplicationShortcut(
-                    name=inc_shortcut.label,
-                    exec_path=self.os_config.get_qgis_bin_path(),
-                    description=f"{QDT_SHORTCUT_DESCRIPTION_PREFIX} {__version__}",
-                    icon_path=self._get_icon_path(
-                        profile=qdt_profile, icon_filename=inc_shortcut.icon
-                    ),
-                    exec_arguments=self._get_arguments_ready(
-                        inc_shortcut.profile,
-                        inc_shortcut.additional_arguments,
-                    ),
-                    work_dir=qdt_profile.path_in_qgis,
-                )
-                # same order as the paths returned by ApplicationShortcut.create()
-                for location, shortcut_path in zip(
-                    get_args(ShortcutLocation),
-                    shortcut.create(
-                        desktop=inc_shortcut.desktop,
-                        start_menu=inc_shortcut.start_menu,
-                    ),
-                    strict=False,
-                ):
-                    if isinstance(shortcut_path, Path):
-                        _add_shortcut_to_manifest(
-                            manifest=qdt_managed_shortcuts_manifest,
-                            shortcut_path=shortcut_path,
-                            profile_folder=qdt_profile.path_in_qgis,
-                            location=location,
-                        )
-                        qdt_managed_shortcuts_manifest_changed = True
-                logger.info(f"Created shortcut {shortcut.name}")
-                self.SHORTCUTS_CREATED.append(shortcut)
-
-            # Manifest of profile's plugins managed by QDT
-            if qdt_managed_shortcuts_manifest_changed:
-                _write_qdt_managed_shortcuts_manifest(
-                    manifest_path=qdt_managed_shortcuts_manifest_path,
-                    manifest=qdt_managed_shortcuts_manifest,
-                )
-
-            logger.debug(f"Job {self.ID} ran successfully.")
-        else:
-            raise NotImplementedError
+        logger.debug(f"Job {self.ID} ran successfully.")
 
     # -- INTERNAL LOGIC ------------------------------------------------------
     def _pick_compatible_icon_for_os(self, icon_path: Path) -> Path:
