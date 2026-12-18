@@ -76,7 +76,7 @@ Value type to avoid ambiguity.
 
 Possible_values:
 
-- `bool`: a boolean (True, true, False, false, 0, 1)
+- `bool`: a boolean (True, true, False, false, 0, 1, yes, no...), written as `true` or `false` in lowercase
 - `path`: a valid local path (user and variables expansion are supported)
 - `str`: a raw and simple string. Default value.
 - `url`: an HTTP/S URL
