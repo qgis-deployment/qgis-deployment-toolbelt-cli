@@ -52,8 +52,8 @@ class SplashScreenManagerOptions(JobOptions):
 
     DEPRECATED_VALUES = {
         "action": {
-            "create": "It does the same as 'create_or_restore': use this value "
-            "instead or remove the option."
+            "create": "It does the same as 'create_or_restore': use "
+            "'create_or_restore' instead or remove the 'action' option."
         }
     }
 

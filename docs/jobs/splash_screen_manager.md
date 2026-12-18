@@ -30,7 +30,7 @@ Possible_values:
 - `remove`: remove splash screen
 
 > [!IMPORTANT]
-> Since version 0.51, `create` value is **deprecated**, it does the same as `create_or_restore`. It's still accepted, with a warning in the logs, and will be removed in a future version: use `create_or_restore` or remove the `action` option from your scenario.
+> Since version 0.51, the `create` value is **deprecated**. It does the same as `create_or_restore`: use `create_or_restore` instead or remove the `action` option. It's still accepted, with a warning in the logs, and will be removed in a future version.
 
 ### strict
 

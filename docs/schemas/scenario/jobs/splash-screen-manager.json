@@ -21,7 +21,7 @@
                 {
                     "const": "create",
                     "deprecated": true,
-                    "description": "Deprecated: does the same as 'create_or_restore', use it instead."
+                    "description": "It does the same as 'create_or_restore': use 'create_or_restore' instead or remove the 'action' option."
                 }
             ]
         },
