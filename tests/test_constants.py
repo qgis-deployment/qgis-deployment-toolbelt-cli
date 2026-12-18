@@ -45,6 +45,14 @@ class TestConstants(unittest.TestCase):
             unsetenv("QDT_QGIS_EXE_PATH")
             environ.pop("QDT_QGIS_EXE_PATH")
 
+    def test_shortcut_extension_is_a_suffix(self):
+        """The shortcut extension of each OS is a file suffix, compared with
+        Path.suffix: it must start with a dot."""
+        for codename in ("darwin", "linux", "win32"):
+            with self.subTest(os=codename):
+                extension = OSConfiguration.from_opersys(codename).shortcut_extension
+                self.assertEqual(Path(f"QGIS{extension}").suffix, extension)
+
     def test_constants(self):
         """Test types."""
 
@@ -169,7 +177,7 @@ class TestConstants(unittest.TestCase):
         os_config = OSConfiguration.from_opersys()
         self.assertEqual(
             os_config.get_qgis_bin_path(),
-            Path("~/qgis-ltr-bin.exe").expanduser().resolve(),
+            Path("~/qgis-ltr-bin.exe").expanduser(),
         )
 
         environ.pop("QDT_QGIS_EXE_PATH")

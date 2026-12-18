@@ -505,7 +505,7 @@ class OSConfiguration:
                 qgis_user_data_path=Path.home() / "Library/Application Support/QGIS",
                 qdt_user_data_path=Path.home() / "Library/Application Support/QDT",
                 qgis_version_major=qgis_version_major,
-                shortcut_extension="app",
+                shortcut_extension=".app",
                 shortcut_icon_extensions=("icns",),
             )
         elif operating_system_codename == "linux":
