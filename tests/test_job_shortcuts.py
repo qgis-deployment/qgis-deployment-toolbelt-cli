@@ -92,6 +92,18 @@ class TestJobShortcuts(unittest.TestCase):
             job.options.include[1].additional_arguments, "--nologo --noplugins"
         )
 
+    def test_options_deprecated_qgis_path(self):
+        """The deprecated qgis_path option of a shortcut is accepted with a warning
+        naming the shortcut item."""
+        with self.assertLogs(
+            "qgis_deployment_toolbelt.jobs.options", "WARNING"
+        ) as logs:
+            JobShortcutsManager(
+                options={"include": [{**self.SHORTCUT, "qgis_path": "/usr/bin/qgis"}]}
+            )
+
+        self.assertIn("'include.0.qgis_path'", logs.output[0])
+
     def test_options_invalid(self):
         """Invalid options, of the job or of a shortcut, raise the QDT errors."""
         cases = (

@@ -16,6 +16,9 @@ from pathlib import Path
 from sys import platform as opersys
 from typing import Literal, get_args
 
+# 3rd party
+from pydantic import Field
+
 # package
 from qgis_deployment_toolbelt.__about__ import __version__
 from qgis_deployment_toolbelt.constants import (
@@ -63,7 +66,12 @@ class ShortcutOptions(JobOptions):
     #: name of the profile to open with the shortcut
     profile: str
     #: deprecated and not used: the QGIS executable comes from the QDT settings
-    qgis_path: str | None = None
+    qgis_path: str | None = Field(
+        default=None,
+        deprecated="It's not used: the QGIS executable comes from the "
+        "QDT_QGIS_EXE_PATH environment variable or the qgis-installation-finder job. "
+        "Remove this option from your scenario.",
+    )
     #: create a shortcut in the start menu
     start_menu: bool = True
 
