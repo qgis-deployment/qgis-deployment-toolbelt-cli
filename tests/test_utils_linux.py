@@ -237,6 +237,23 @@ class TestUtilsLinux(unittest.TestCase):
                     self.assertFalse(os_linux.set_environment_variable(name, "x"))
                     self.assertEqual(profile_file.read_text(encoding="UTF-8"), "")
 
+    def test_set_environment_variable_block_ends_with_newline(self):
+        """A line appended after the QDT block by another tool stays on its own
+        line."""
+        with tempfile.TemporaryDirectory(prefix="QDT_test_os_linux_") as tmp_dir:
+            profile_file = Path(tmp_dir, ".profile")
+            profile_file.write_text("", encoding="UTF-8")
+            with patch.object(os_linux, "get_profile_file", return_value=profile_file):
+                os_linux.set_environment_variable("QDT_TEST_VAR", "1")
+            # e.g. echo "export OTHER=2" >> ~/.profile
+            with profile_file.open("a", encoding="UTF-8") as file:
+                file.write("export OTHER=2\n")
+
+            self.assertIn(
+                f"{os_linux.qdt_block_comment_end}\nexport OTHER=2\n",
+                profile_file.read_text(encoding="UTF-8"),
+            )
+
     def test_delete_environment_variable_keeps_others(self):
         """Removing a variable keeps the other variables of the QDT block, and the
         block is removed with its last variable."""
