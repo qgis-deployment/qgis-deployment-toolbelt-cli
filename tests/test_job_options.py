@@ -16,10 +16,11 @@
 
 # Standard library
 import unittest
+import warnings
 from typing import Literal
 
 # 3rd party
-from pydantic import ValidationError
+from pydantic import Field, ValidationError
 
 # package
 from qgis_deployment_toolbelt.exceptions import (
@@ -62,6 +63,27 @@ class OptionalOptionsFixture(JobOptions):
 
     mode: Literal["fast", "safe"] = "safe"
     threads: int = 5
+
+
+class DeprecatedItemOptionsFixture(JobOptions):
+    """Options of a nested item, with a deprecated option."""
+
+    label: str
+    old_label: str | None = Field(default=None, deprecated="Use 'label' instead.")
+
+
+class DeprecatedOptionsFixture(JobOptions):
+    """Options with deprecated options and values."""
+
+    mode: Literal["fast", "safe", "legacy"] = "safe"
+    flag: bool = Field(default=False, deprecated=True)
+    tags: list[str] = []
+    items: list[DeprecatedItemOptionsFixture] = []
+
+    DEPRECATED_VALUES = {
+        "mode": {"legacy": "Use 'safe' instead."},
+        "tags": {"old": "Not used anymore."},
+    }
 
 
 class TestJobOptions(unittest.TestCase):
@@ -150,6 +172,71 @@ class TestJobOptions(unittest.TestCase):
         for raw_options in (["source"], "source"):
             with self.subTest(options=raw_options), self.assertRaises(TypeError):
                 OptionsFixture.from_dict(raw_options, job_id="test")
+
+
+class TestJobOptionsDeprecations(unittest.TestCase):
+    """Test the warnings on deprecated options and values."""
+
+    LOGGER = "qgis_deployment_toolbelt.jobs.options"
+
+    def test_deprecated_option_set(self):
+        """A deprecated option set by the user is accepted, with a warning naming the
+        job, the option and the deprecation message."""
+        with (
+            warnings.catch_warnings(),
+            self.assertLogs(self.LOGGER, level="WARNING") as logs,
+        ):
+            # reading the options must not emit any Python DeprecationWarning
+            warnings.simplefilter("error")
+            DeprecatedOptionsFixture.from_dict(
+                {"flag": True, "items": [{"label": "a", "old_label": "b"}]},
+                job_id="test-job",
+            )
+
+        self.assertEqual(len(logs.output), 2)
+        self.assertIn("test-job", logs.output[0])
+        self.assertIn("option 'flag' is deprecated", logs.output[0])
+        self.assertTrue(logs.output[0].endswith("future version."))
+        self.assertIn("option 'items.0.old_label' is deprecated", logs.output[1])
+        self.assertIn("Use 'label' instead.", logs.output[1])
+
+    def test_deprecated_value_set(self):
+        """A deprecated value set by the user is accepted, with a warning naming the
+        job, the value, the option and the deprecation message."""
+        with self.assertLogs(self.LOGGER, level="WARNING") as logs:
+            options = DeprecatedOptionsFixture.from_dict(
+                {"mode": "legacy"}, job_id="test-job"
+            )
+
+        self.assertEqual(options.mode, "legacy")
+        self.assertEqual(len(logs.output), 1)
+        self.assertIn("test-job", logs.output[0])
+        self.assertIn("value 'legacy' of option 'mode' is deprecated", logs.output[0])
+        self.assertIn("Use 'safe' instead.", logs.output[0])
+
+    def test_no_warning(self):
+        """No warning without deprecated option nor value set, including for an
+        unhashable value."""
+        for raw_options in (
+            None,
+            {"mode": "fast", "tags": ["old"], "items": [{"label": "a"}]},
+        ):
+            with (
+                self.subTest(options=raw_options),
+                self.assertNoLogs(self.LOGGER),
+            ):
+                DeprecatedOptionsFixture.from_dict(raw_options, job_id="test")
+
+    def test_deprecated_values_unknown_option(self):
+        """Deprecated values must be declared on existing options."""
+        with self.assertRaises(TypeError) as ctx:
+
+            class BadOptions(JobOptions):
+                mode: str = "safe"
+
+                DEPRECATED_VALUES = {"unknown": {"value": "message"}}
+
+        self.assertIn("unknown", str(ctx.exception))
 
 
 class TestJobProfilesSynchronizerOptions(unittest.TestCase):
