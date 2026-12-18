@@ -205,6 +205,9 @@ class TestJobShortcuts(unittest.TestCase):
             ("images/scenario.png", None, "scenario.png"),
             ("images/scenario.png", "images/profile.png", "profile.png"),
             (None, None, None),
+            # icon files which don't exist: default icon
+            ("images/unknown.png", "images/missing.png", None),
+            ("images/scenario.png", "images/missing.png", "scenario.png"),
         )
         with tempfile.TemporaryDirectory(prefix="QDT_test_shortcuts_") as tmp_dir:
             installed_folder = Path(tmp_dir, "unit_test")
