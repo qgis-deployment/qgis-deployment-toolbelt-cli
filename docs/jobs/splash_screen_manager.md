@@ -26,9 +26,11 @@ Tell the job what to do with splash screens:
 
 Possible_values:
 
-- `create`: add splash screen if not set
-- `create_or_restore` (_default_): add splash screen if not set and replace eventual existing one
+- `create_or_restore` (_default_): set the splash screen, replacing an existing one
 - `remove`: remove splash screen
+
+> [!IMPORTANT]
+> Since version 0.51, the `create` value is **deprecated**. It does the same as `create_or_restore`: use `create_or_restore` instead or remove the `action` option. It's still accepted, with a warning in the logs, and will be removed in a future version.
 
 ### strict
 

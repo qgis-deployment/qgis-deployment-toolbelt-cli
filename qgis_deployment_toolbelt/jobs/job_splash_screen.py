@@ -50,6 +50,13 @@ class SplashScreenManagerOptions(JobOptions):
     #: raise an error if the image dimensions don't comply with QGIS recommendations
     strict: bool = False
 
+    DEPRECATED_VALUES = {
+        "action": {
+            "create": "It does the same as 'create_or_restore': use "
+            "'create_or_restore' instead or remove the 'action' option."
+        }
+    }
+
 
 class JobSplashScreenManager(GenericJob):
     """
