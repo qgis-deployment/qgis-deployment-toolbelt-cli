@@ -7,10 +7,12 @@
     "properties": {
         "action": {
             "default": "create_or_restore",
-            "description": "Which action to perform with shortcuts.",
+            "deprecated": true,
+            "description": "Deprecated: shortcuts are always created or restored, remove this option. 'remove' has never been implemented.",
             "enum": [
                 "create",
-                "create_or_restore"
+                "create_or_restore",
+                "remove"
             ],
             "type": "string"
         },
@@ -51,7 +53,7 @@
                     },
                     "qgis_path": {
                         "deprecated": true,
-                        "description": "Which QGIS bin/exe to use for the shortcut.",
+                        "description": "Which QGIS bin/exe to use for the shortcut. It has never been implemented and wont' be. Remove it from your scenario.",
                         "type": "string"
                     },
                     "start_menu": {

@@ -12,7 +12,6 @@ Sample job configuration in your scenario file:
 - name: Create shortcuts for profiles
   uses: shortcuts-manager
   with:
-    action: create_or_restore
     include:
       - profile: conf_qgis_fr
         label: "QGIS - Conf QGIS FR"
@@ -38,18 +37,10 @@ Sample job configuration in your scenario file:
 
 ### action
 
-Tell the job what to do with shortcuts:
-
-Possible_values:
-
-- `create`: add shortcut if not set
-- `create_or_restore` (_default_): add shortcut if not set and replace eventual existing one
-- `remove`: remove shortcut
-
-> [!WARNING]
-> The `remove` action is not implemented. The job logs an error and is skipped, without stopping the deployment. It's planned to remove it in future releases.
+> [!IMPORTANT]
+> **Deprecated**: shortcuts are always created or restored. The option is still accepted, with a warning in the logs, and will be removed in a future version: remove it from your scenario.
 >
-> To remove shortcuts targeting a profile which is not installed anymore, use the `shortcuts_orphans_manifest` and/or `shortcuts_orphans_mark` scopes of [the cleanup manager](./cleanup_manager.md).
+> The `remove` value has never been implemented. To remove shortcuts targeting a profile which is not installed anymore, use the `shortcuts_orphans_manifest` and/or `shortcuts_orphans_mark` scopes of [the cleanup manager](./cleanup_manager.md).
 
 ### include
 

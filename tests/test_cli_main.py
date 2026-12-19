@@ -13,6 +13,8 @@ Author: Julien Moura (Oslandia)
 # Standard library
 import json
 import tempfile
+import time
+import warnings
 from os import environ, getenv
 from pathlib import Path
 
@@ -98,7 +100,25 @@ def remove_created_shortcuts(monkeypatch, tmp_path):
 
     if manifest_path.is_file():
         for shortcut in json.loads(manifest_path.read_text(encoding="UTF-8")):
-            Path(shortcut).unlink(missing_ok=True)
+            _remove_shortcut(Path(shortcut))
+
+
+def _remove_shortcut(shortcut: Path, attempts: int = 5, delay: float = 0.5) -> None:
+    """Remove a shortcut created by a test. On Windows, the Explorer or an antivirus
+    may lock a shortcut just created on the desktop for a moment: retry, then only
+    warn, since a leftover shortcut doesn't make the test fail."""
+    for attempt in range(attempts):
+        try:
+            shortcut.unlink(missing_ok=True)
+            return
+        except PermissionError as err:
+            if attempt == attempts - 1:
+                warnings.warn(
+                    f"Shortcut created by the test not removed: {shortcut}. {err}",
+                    stacklevel=2,
+                )
+                return
+            time.sleep(delay)
 
 
 @pytest.mark.parametrize("option", good_scenarios)
