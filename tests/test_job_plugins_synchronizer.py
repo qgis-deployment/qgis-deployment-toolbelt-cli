@@ -511,6 +511,92 @@ class TestJobPluginsSynchronizer(unittest.TestCase):
                         installed,
                     )
 
+    def test_source_folder_resolved(self):
+        """source sets the plugins archives folder, with '~' and environment
+        variables expanded; without it, the QDT plugins folder is used."""
+        with tempfile.TemporaryDirectory(prefix="QDT_test_plugins_source_") as tmp_dir:
+            with patch.dict("os.environ", {"QDT_TEST_PLUGINS_SOURCE": tmp_dir}):
+                cases = (
+                    (None, None),
+                    ("$QDT_TEST_PLUGINS_SOURCE/archives", Path(tmp_dir, "archives")),
+                    ("~/qdt_archives", Path.home() / "qdt_archives"),
+                )
+                for source, expected in cases:
+                    with self.subTest(source=source):
+                        job = JobPluginsSynchronizer(
+                            options={"profile_ref": "installed", "source": source}
+                        )
+                        self.assertEqual(
+                            job.plugins_archives_folder,
+                            expected or job.qdt_plugins_folder,
+                        )
+
+            # a missing folder is reported
+            with self.assertLogs(job_plugins_synchronizer.logger, "WARNING"):
+                JobPluginsSynchronizer(
+                    options={
+                        "profile_ref": "installed",
+                        "source": str(Path(tmp_dir, "missing")),
+                    }
+                )
+
+    def test_run_reads_archives_from_source(self):
+        """Plugins archives are read from the source folder when set, from the QDT
+        plugins folder by default."""
+        with tempfile.TemporaryDirectory(prefix="QDT_test_plugins_source_") as tmp_dir:
+            tmp_path = Path(tmp_dir)
+            qdt_working_folder = tmp_path / "qdt"
+            qgis_profiles_folder = tmp_path / "qgis_profiles"
+            source_folder = tmp_path / "shared_plugins"
+
+            installed_folder = qgis_profiles_folder / "profile_a"
+            installed_folder.mkdir(parents=True)
+            (installed_folder / "profile.json").write_text(
+                json.dumps(
+                    {
+                        "name": "profile_a",
+                        "folder_name": "profile_a",
+                        "version": "1.0.0",
+                        "plugins": [
+                            {
+                                "name": "Test Plugin",
+                                "folder_name": "test_plugin",
+                                "version": "2.0.0",
+                            }
+                        ],
+                    }
+                ),
+                encoding="UTF-8",
+            )
+            # the archive is only in the source folder
+            source_folder.mkdir()
+            self._create_fake_plugin_zip(
+                source_folder / "test-plugin_2-0-0.zip", "test_plugin"
+            )
+
+            for source in (None, str(source_folder)):
+                with (
+                    self.subTest(source=source),
+                    patch.dict(
+                        "os.environ",
+                        {
+                            "QDT_LOCAL_WORK_DIR": str(qdt_working_folder),
+                            "QGIS_CUSTOM_CONFIG_PATH": str(qgis_profiles_folder),
+                        },
+                    ),
+                ):
+                    job = JobPluginsSynchronizer(
+                        options={"profile_ref": "installed", "source": source}
+                    )
+                    self.addCleanup(job.clear_profiles_cache)
+                    job.run()
+                    job.clear_profiles_cache()
+
+                    self.assertEqual(
+                        (installed_folder / "python/plugins/test_plugin").is_dir(),
+                        source is not None,
+                    )
+
 
 # #############################################################################
 # ####### Stand-alone run ########

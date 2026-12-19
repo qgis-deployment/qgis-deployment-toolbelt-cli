@@ -24,7 +24,7 @@
             "type": "string"
         },
         "source": {
-            "description": "Not used: plugins zip files are always read from the plugins subfolder of the QDT working folder.",
+            "description": "Folder holding the plugins zip files. '~' and environment variables are expanded. Defaults to the plugins subfolder of the QDT working folder.",
             "type": "string"
         }
     },
