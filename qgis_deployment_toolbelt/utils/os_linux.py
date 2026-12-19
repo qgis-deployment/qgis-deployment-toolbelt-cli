@@ -224,7 +224,7 @@ def set_environment_variable(
                 new_lines = (
                     f"\n{qdt_block_comment_start}\n",
                     f"{export_line}\n",
-                    f"{qdt_block_comment_end}",
+                    f"{qdt_block_comment_end}\n",
                 )
                 with profile_file.open(mode="a", encoding="UTF-8") as file:
                     file.writelines(new_lines)
