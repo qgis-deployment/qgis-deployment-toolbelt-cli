@@ -54,6 +54,11 @@ if opersys == "win32":
     )
     user_hkey = (winreg.HKEY_CURRENT_USER, r"Environment")
 
+# file associations
+USER_FILE_EXTS_KEY: str = r"Software\Microsoft\Windows\CurrentVersion\Explorer\FileExts"
+SHCNE_ASSOCCHANGED: int = 0x08000000
+SHCNF_IDLIST: int = 0x0000
+
 
 # #############################################################################
 # ########## Classes ###############
@@ -148,6 +153,72 @@ def delete_environment_variable(envvar_name: str, scope: str = "user") -> bool:
     except OSError as err:
         logger.error(
             f"Delete variable '{envvar_name}' from scope '{scope}' failed. Trace: {err}"
+        )
+        return False
+
+
+def _delete_user_key_tree(key_path: str) -> None:
+    """Recursively delete a key and its subkeys under HKEY_CURRENT_USER. A missing
+    key is not an error.
+
+    Args:
+        key_path (str): path of the key under HKEY_CURRENT_USER
+    """
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, key_path) as key:
+            subkeys = [
+                winreg.EnumKey(key, index)
+                for index in range(winreg.QueryInfoKey(key)[0])
+            ]
+    except FileNotFoundError:
+        return
+
+    for subkey in subkeys:
+        _delete_user_key_tree(rf"{key_path}\{subkey}")
+    winreg.DeleteKey(winreg.HKEY_CURRENT_USER, key_path)
+
+
+def delete_file_association(
+    extension: str, prog_id: str, classes_root: str = r"Software\Classes"
+) -> bool:
+    r"""Remove the association of a file extension to a ProgID for the current user,
+    and the ProgID itself, so that Windows falls back to the machine-wide association.
+    The extension is left untouched if it is associated to another ProgID.
+
+    Args:
+        extension (str): file extension, with the leading dot (e.g. ".qgz")
+        prog_id (str): programmatic identifier of the file type to remove
+        classes_root (str, optional): key under HKEY_CURRENT_USER where classes are
+            stored. Defaults to r"Software\Classes".
+
+    Returns:
+        bool: True if nothing of the association remains
+    """
+    extension_key_path = rf"{classes_root}\{extension}"
+    try:
+        try:
+            with winreg.OpenKey(
+                winreg.HKEY_CURRENT_USER,
+                extension_key_path,
+                0,
+                winreg.KEY_READ | winreg.KEY_WRITE,
+            ) as key:
+                if winreg.QueryValueEx(key, "")[0] == prog_id:
+                    winreg.DeleteValue(key, "")
+                # (subkeys count, values count, last modified)
+                is_empty = winreg.QueryInfoKey(key)[:2] == (0, 0)
+            if is_empty:
+                winreg.DeleteKey(winreg.HKEY_CURRENT_USER, extension_key_path)
+        except FileNotFoundError:
+            # no extension key or no default value: nothing to unbind
+            pass
+
+        _delete_user_key_tree(rf"{classes_root}\{prog_id}")
+        return True
+    except OSError as err:
+        logger.error(
+            f"Removing association of '{extension}' to '{prog_id}' in "
+            f"HKEY_CURRENT_USER\\{classes_root} failed. Trace: {err}"
         )
         return False
 
@@ -248,6 +319,68 @@ def get_current_user_extended_data(extended_name_format: ExtendedNameFormat) -> 
     return name_buffer.value
 
 
+def get_file_association_command(
+    prog_id: str, classes_root: str = r"Software\Classes"
+) -> str | None:
+    r"""Get the command used to open the files of a ProgID, for the current user.
+
+    Args:
+        prog_id (str): programmatic identifier of the file type
+        classes_root (str, optional): key under HKEY_CURRENT_USER where classes are
+            stored. Defaults to r"Software\Classes".
+
+    Returns:
+        str | None: open command, or None if the ProgID has none
+    """
+    try:
+        return winreg.QueryValue(
+            winreg.HKEY_CURRENT_USER, rf"{classes_root}\{prog_id}\shell\open\command"
+        )
+    except OSError:
+        return None
+
+
+def get_long_path_name(path: str) -> str:
+    """Expand the 8.3 short names of a path (e.g. PROGRA~1) to their long form.
+    Unlike `Path.resolve()`, junctions, symbolic links and mapped drives are kept as
+    they are.
+
+    Args:
+        path (str): path to expand. It must exist.
+
+    Returns:
+        str: path with long names, or the input path if it could not be expanded
+    """
+    get_long_path_name_w = ctypes.windll.kernel32.GetLongPathNameW
+    buffer_size = get_long_path_name_w(path, None, 0)
+    if not buffer_size:
+        return path
+    buffer = ctypes.create_unicode_buffer(buffer_size)
+    if not get_long_path_name_w(path, buffer, buffer_size):
+        return path
+    return buffer.value
+
+
+def has_user_choice(extension: str) -> bool:
+    """Check if the user picked a default app for this extension through the Windows
+    "Always open with" dialog. This choice is stored in a hash-protected
+    `UserChoice` key which takes precedence over any file association.
+
+    Args:
+        extension (str): file extension, with the leading dot (e.g. ".qgz")
+
+    Returns:
+        bool: True if a UserChoice key exists for this extension
+    """
+    try:
+        with winreg.OpenKey(
+            winreg.HKEY_CURRENT_USER, rf"{USER_FILE_EXTS_KEY}\{extension}\UserChoice"
+        ):
+            return True
+    except OSError:
+        return False
+
+
 def normalize_path(input_path: Path, add_trailing_slash_if_dir: bool = True) -> str:
     r"""Returns a path as normalized and fully escaped for Windows old-school file style.
 
@@ -270,6 +403,15 @@ def normalize_path(input_path: Path, add_trailing_slash_if_dir: bool = True) -> 
         return repr(str(input_path.resolve()) + sep).replace("'", "")
     else:
         return repr(str(input_path.resolve())).replace("'", "")
+
+
+def notify_file_associations_changed() -> None:
+    """Tell the Windows shell that file associations changed, so that Explorer uses
+    them without a reboot.
+
+    See: https://learn.microsoft.com/windows/win32/shell/fa-sample-scenarios
+    """
+    ctypes.windll.shell32.SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, None, None)
 
 
 def refresh_environment() -> bool:
@@ -393,3 +535,51 @@ def read_shortcut(shortcut_path: Path) -> tuple[str, Path | None] | None:
         return None
 
     return description, Path(work_dir) if work_dir else None
+
+
+def set_file_association(
+    extension: str,
+    prog_id: str,
+    description: str,
+    icon: str,
+    command: str | None = None,
+    classes_root: str = r"Software\Classes",
+) -> bool:
+    r"""Associate a file extension to a ProgID for the current user (no admin rights
+    required): HKEY_CURRENT_USER classes take precedence over the machine ones.
+
+    Args:
+        extension (str): file extension, with the leading dot (e.g. ".qgz")
+        prog_id (str): programmatic identifier of the file type
+        description (str): human readable name of the file type
+        icon (str): icon of the file type (path to an .ico or "exe path",index)
+        command (str | None, optional): command used to open the file. If None, no
+            open command is written. Defaults to None.
+        classes_root (str, optional): key under HKEY_CURRENT_USER where classes are
+            stored. Defaults to r"Software\Classes".
+
+    Returns:
+        bool: True if the association has been successfully written
+    """
+    values: list[tuple[str, str]] = [
+        (rf"{classes_root}\{prog_id}", description),
+        (rf"{classes_root}\{prog_id}\DefaultIcon", icon),
+    ]
+    if command:
+        values.append((rf"{classes_root}\{prog_id}\shell\open\command", command))
+    # extension last: if something fails before, it is not bound to an incomplete type
+    values.append((rf"{classes_root}\{extension}", prog_id))
+
+    try:
+        for key_path, value in values:
+            with winreg.CreateKeyEx(
+                winreg.HKEY_CURRENT_USER, key_path, 0, winreg.KEY_WRITE
+            ) as key:
+                winreg.SetValueEx(key, "", 0, winreg.REG_SZ, value)
+        return True
+    except OSError as err:
+        logger.error(
+            f"Associating '{extension}' to '{prog_id}' in HKEY_CURRENT_USER\\"
+            f"{classes_root} failed. Trace: {err}"
+        )
+        return False
