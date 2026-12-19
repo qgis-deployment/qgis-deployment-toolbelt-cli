@@ -15,6 +15,7 @@ import shlex
 import stat
 import sys
 from collections.abc import Iterable
+from os.path import expanduser, expandvars
 from pathlib import Path
 from string import Template
 from sys import platform as opersys
@@ -97,7 +98,7 @@ class ApplicationShortcut:
             raise TypeError(f"Shortcut name must be a string, not {type(name)}.")
 
         if isinstance(exec_path, (str, Path)):
-            self.exec_path = Path(exec_path)
+            self.exec_path = Path(expandvars(expanduser(exec_path)))  # noqa: PTH111
             if not self.exec_path.exists():
                 # helper to handle common typo error on executable name on Windows
                 if (
@@ -232,6 +233,9 @@ class ApplicationShortcut:
             )
             return self.os_config.shortcut_icon_default_path
 
+        # expand variables like "~" and %APPDATA% to avoid relative resolution
+        icon_path = Path(expandvars(expanduser(icon_path)))  # noqa: PTH111
+
         # checks
         if check_path(
             input_path=icon_path,
@@ -240,13 +244,14 @@ class ApplicationShortcut:
             must_exists=True,
             raise_error=False,
         ):
-            return Path(icon_path).resolve()
+            return icon_path.resolve()
         else:
             logger.warning(f"Icon does not exist: {icon_path}")
             return None
 
     def check_work_dir(self, work_dir: str | Path | None) -> Path | None:
         """Check work dir and return full path if it exists.
+
 
         Args:
             work_dir (str | Path | None): input work dir to check
@@ -256,8 +261,8 @@ class ApplicationShortcut:
         """
         if not work_dir:
             return None
-        # store as path
-        work_dir = Path(work_dir)
+        # store as path, expand variables like "~" and %APPDATA%
+        work_dir = Path(expandvars(expanduser(work_dir)))  # noqa: PTH111
         # checks
         if work_dir.is_dir():
             return work_dir.resolve()

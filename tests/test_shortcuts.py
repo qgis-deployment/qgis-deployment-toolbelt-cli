@@ -125,6 +125,27 @@ class TestShortcut(unittest.TestCase):
                 work_dir=["C:\\"],
             )
 
+    def test_shortcut_paths_expand_environment_variables(self):
+        """Check that varibales are expanded in shortcut path."""
+        tests_folder = Path(__file__).parent.resolve()
+
+        if opersys == "win32":
+            var_ref = "%QDT_TEST_DIR%"
+        else:
+            var_ref = "$QDT_TEST_DIR"
+
+        with patch.dict(environ, {"QDT_TEST_DIR": str(tests_folder)}):
+            shortcut = ApplicationShortcut(
+                name="QDT - Unit test env vars",
+                exec_path=f"{var_ref}/{Path(__file__).name}",
+                icon_path=f"{var_ref}/{Path(__file__).name}",
+                work_dir=var_ref,
+            )
+
+        self.assertEqual(shortcut.exec_path.resolve(), Path(__file__).resolve())
+        self.assertEqual(shortcut.icon_path, Path(__file__).resolve())
+        self.assertEqual(shortcut.work_dir, tests_folder)
+
     @unittest.skipUnless(opersys == "linux", "FreeDesktop shortcuts")
     def test_freedesktop_shortcut_quotes_profile_folder(self):
         """Executable path is quoted, profile folder is set as working directory and
