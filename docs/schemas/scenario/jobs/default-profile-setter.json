@@ -17,6 +17,11 @@
                 1,
                 2
             ]
+        },
+        "set_file_associations": {
+            "description": "Windows only. Associate QGIS files (.qgs, .qgz, .qpt, .qml, .qlr) to the QGIS executable used by QDT for the current user, project files being opened with the profile.",
+            "type": "boolean",
+            "default": false
         }
     },
     "required": [
