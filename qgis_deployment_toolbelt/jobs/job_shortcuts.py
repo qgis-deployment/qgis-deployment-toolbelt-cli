@@ -281,10 +281,8 @@ class JobShortcutsManager(GenericJob):
                 file, None if not set
 
         Returns:
-            Path: icon path as Path if str or Path, else None
+            Path | None: path to an existing icon, None if no icon is found
         """
-        profile_icon_installed = None
-
         # 1. check icon specified in profile.json
         if profile.icon:
             profile_icon_installed = profile.path_in_qgis.joinpath(profile.icon)
@@ -336,7 +334,11 @@ class JobShortcutsManager(GenericJob):
                 f"Looking for icon into profile subfolder failed. Trace: {err}"
             )
 
-        return profile_icon_installed
+        logger.info(
+            f"Icon '{icon_filename}' not found for profile '{profile.name}': the "
+            "default icon is used."
+        )
+        return None
 
     def _get_arguments_ready(
         self, profile: str, in_arguments: list[str] | str | None = None
