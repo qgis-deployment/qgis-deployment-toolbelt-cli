@@ -27,7 +27,7 @@
         },
         "strict": {
             "default": false,
-            "description": "Check image size against QGIS recomendations: 600x300.",
+            "description": "Check image size against QGIS recommendations: 600x300. If false, an info message is logged and the splash screen is set anyway.",
             "type": "boolean"
         }
     }

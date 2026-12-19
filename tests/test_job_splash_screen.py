@@ -142,8 +142,10 @@ class TestJobSplashScreen(unittest.TestCase):
         with self.assertRaises(SplashScreenBadDimensionsError):
             self.run_job({"strict": True}, image_compliant=False)
 
-        set_splash, _ = self.run_job({"strict": False}, image_compliant=False)
+        with self.assertLogs(job_splash_screen.logger, level="INFO") as logs:
+            set_splash, _ = self.run_job({"strict": False}, image_compliant=False)
         self.assertTrue(set_splash.call_args.kwargs["switch"])
+        self.assertIn("600x300", logs.output[0])
 
 
 # ############################################################################
