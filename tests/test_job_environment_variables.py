@@ -340,6 +340,27 @@ class TestJobEnvironmentVariables(unittest.TestCase):
                 get_environment_variable("QDT_TEST_FAKE_ENV_VAR_PATH"),
             )
 
+    def test_prepare_value_bool(self):
+        """Boolean values are written in lowercase, whatever their input form; other
+        values are kept as is."""
+        job_env_vars = JobEnvironmentVariables([])
+        cases = (
+            (True, "true"),
+            (False, "false"),
+            ("True", "true"),
+            ("FALSE", "false"),
+            (" yes ", "true"),
+            (1, "true"),
+            (0, "false"),
+            ("maybe", "maybe"),
+        )
+        for value, expected in cases:
+            with self.subTest(value=value):
+                self.assertEqual(
+                    job_env_vars.prepare_value(value=value, value_type="bool"),
+                    expected,
+                )
+
     def test_prepare_value(self):
         """Test prepare_value method"""
         job_env_vars = JobEnvironmentVariables([])

@@ -34,6 +34,7 @@ from qgis_deployment_toolbelt.utils.os_router import (
     refresh_environment,
     set_environment_variable,
 )
+from qgis_deployment_toolbelt.utils.str2bool import str2bool
 from qgis_deployment_toolbelt.utils.url_helpers import check_str_is_url
 
 
@@ -178,7 +179,16 @@ class JobEnvironmentVariables(GenericJob):
                 )
 
             return value.strip()
-        elif value_type in ("bool", "str"):
+        elif value_type == "bool":
+            # lowercase, understood by case-sensitive readers too (shell tests...)
+            as_bool = str2bool(value if isinstance(value, bool) else str(value))
+            if as_bool is None:
+                logger.warning(
+                    f"{value} is not a boolean value. It will be applied anyway."
+                )
+                return str(value).strip()
+            return str(as_bool).lower()
+        elif value_type == "str":
             return str(value).strip()
         elif value_type == "path":
             # test if value is a path

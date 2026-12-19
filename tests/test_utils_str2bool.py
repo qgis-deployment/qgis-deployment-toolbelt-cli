@@ -41,6 +41,11 @@ class TestUtilsStrToBool(unittest.TestCase):
         with self.assertRaises(ValueError):
             str2bool(input_var="vrai", raise_exc=True)
 
+    def test_str2bool_strips_spaces(self):
+        """Test surrounding spaces are ignored."""
+        self.assertTrue(str2bool(" yes "))
+        self.assertFalse(str2bool("\tOff\n", raise_exc=True))
+
 
 # ############################################################################
 # ####### Stand-alone run ########
