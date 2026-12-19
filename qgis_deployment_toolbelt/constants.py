@@ -108,6 +108,9 @@ QGIS_PLUGINS_OFFICIAL_REPOSITORY_XML: str = (
     f"{QGIS_PLUGINS_OFFICIAL_REPOSITORY_URL_BASE}plugins/plugins.xml"
 )
 
+# key under HKEY_CURRENT_USER where Windows stores file associations
+WINDOWS_USER_CLASSES_ROOT: str = r"Software\Classes"
+
 # QGIS configuration files stored under `<profile>/QGIS/`.
 # the settings file is named after the QGIS major version: QGIS3.ini, QGIS4.ini...
 # TODO: QDT only handles the ini file so far, so customization changes it writes are
