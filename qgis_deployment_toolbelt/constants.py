@@ -108,6 +108,28 @@ QGIS_PLUGINS_OFFICIAL_REPOSITORY_XML: str = (
     f"{QGIS_PLUGINS_OFFICIAL_REPOSITORY_URL_BASE}plugins/plugins.xml"
 )
 
+# QGIS file types associated on Windows by the default-profile-setter job:
+# (extension, ProgID, description, icon file name, opened with QGIS)
+QGIS_FILE_ASSOCIATIONS_WINDOWS: tuple[tuple[str, str, str, str, bool], ...] = (
+    (".qgs", "QDT.QGIS.Project", "QGIS Project", "qgis-qgs.ico", True),
+    (".qgz", "QDT.QGIS.Project", "QGIS Project", "qgis-qgs.ico", True),
+    (
+        ".qpt",
+        "QDT.QGIS.LayoutTemplate",
+        "QGIS Layout Template",
+        "qgis-qpt.ico",
+        False,
+    ),
+    (".qml", "QDT.QGIS.LayerStyle", "QGIS Layer Settings", "qgis-qml.ico", False),
+    (
+        ".qlr",
+        "QDT.QGIS.LayerDefinition",
+        "QGIS Layer Definition",
+        "qgis-qlr.ico",
+        False,
+    ),
+)
+
 # QGIS configuration files stored under `<profile>/QGIS/`.
 # the settings file is named after the QGIS major version: QGIS3.ini, QGIS4.ini...
 # TODO: QDT only handles the ini file so far, so customization changes it writes are
