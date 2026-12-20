@@ -327,7 +327,7 @@ def set_environment_variable(
     # try to set the value
     try:
         with winreg.OpenKey(*hkey, access=winreg.KEY_WRITE) as key:
-            winreg.SetValueEx(key, envvar_name, 0, winreg.REG_SZ, envvar_value)
+            winreg.SetValueEx(key, envvar_name, 0, winreg.REG_EXPAND_SZ, envvar_value)
         return True
     except OSError as err:
         logger.error(
